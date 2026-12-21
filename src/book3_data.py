@@ -34,10 +34,16 @@ BOE = "https://www.bankofengland.co.uk/-/media/boe/files/statistics/yield-curves
 
 
 def fetch(url: str) -> bytes:
-    """Download one file. Stop loudly if it fails: a silent gap is worse than a crash."""
-    reply = requests.get(url, timeout=120, headers={"User-Agent": "student-research-script/1.0"})
-    reply.raise_for_status()
-    return reply.content
+    """Download one file. Slow website: try 3 times. Then stop loudly: a silent gap is
+    worse than a crash."""
+    for attempt in range(3):
+        try:
+            reply = requests.get(url, timeout=45, headers={"User-Agent": "student-research-script/1.0"})
+            reply.raise_for_status()
+            return reply.content
+        except (requests.Timeout, requests.ConnectionError):
+            if attempt == 2:
+                raise
 
 
 # --- 1. FX prices -----------------------------------------------------------
@@ -268,7 +274,9 @@ def quality_report(fx, raw_yields, raw_policy) -> None:
 
 def main() -> None:
     print("Downloading (about a minute)...")
-    fx, yields, policy = download_fx(), download_yields(), download_policy_rates()
+    with ThreadPoolExecutor() as pool:           # the three data sets, at the same time
+        jobs = [pool.submit(f) for f in (download_fx, download_yields, download_policy_rates)]
+        fx, yields, policy = [job.result() for job in jobs]
     FX_FILE.parent.mkdir(exist_ok=True)
     fx.to_csv(FX_FILE)
     yields.to_csv(YIELDS_FILE)
