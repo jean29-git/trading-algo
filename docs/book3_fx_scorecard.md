@@ -84,7 +84,35 @@ positions are financed overnight. No interest is credited on the cash in the acc
 | Japan 2-year | Ministry of Finance | before 2004 |
 | Australia 2-year | Reserve Bank of Australia (two files) | 1995 |
 | Canada 2-year | Bank of Canada | 2001 |
-| Policy rates | Bank for International Settlements | Japan from Mar 2006 |
+| Policy rates | Bank for International Settlements (euro: ECB overnight rate, see below) | Japan from Mar 2006 |
+
+## Changes and coding decisions (added 2026-12-21, before any backtest run)
+
+One **data change** from the rules above, and the details they left open:
+
+- **Euro interest rate (change):** the BIS policy rate for the euro is the rate the ECB
+  charges banks, which never went below 0%. Actual euro overnight rates fell to about
+  -0.5% and stayed negative until 2022. The euro therefore uses the actual overnight
+  rate (EONIA, then the euro short-term rate from Oct 2019, both from the ECB).
+- **Japan's policy rate** is blank at the BIS from April 2013 to September 2016. The last
+  value is carried forward; rates were close to zero throughout.
+- **Australian yields** are saved by hand, because the Reserve Bank of Australia refuses
+  automated downloads.
+- **Four currencies only** (AUD missing): a long is closed when it falls into the bottom
+  2, a short when it rises into the top 2. With five currencies this is exactly the
+  "top 3 / bottom 3" rule. **Fewer than four:** hold nothing.
+- **Fair value with no opinion:** when a currency's fair value score is 0 because the
+  model makes no sense, it is left out of that day's fair value comparison and then given
+  exactly 0, the average. Otherwise its 0 could become the *worst* z-score of the day
+  whenever the other four look cheap, which is not neutral.
+- **AUD is out for about a year, not 3.5 months:** the 2013 gap also leaves too few days
+  for the fair value fit (200 of 250), so AUD should only return around June 2014.
+- **Any currency without fresh data is closed,** not frozen. Japan's long May 2019 holiday
+  leaves its yield blank for one day, so a yen position could be closed there.
+- **Drift check:** each day, a position is compared with the size it would get today. If
+  it is off by more than 5% of the book, that whole side is resized.
+- **Volatility:** standard deviation of daily returns, up to day *t-1*, like the prices.
+- **Weekends:** interest is counted per night, so Friday to Monday earns three.
 
 ## Costs (fixed up front)
 

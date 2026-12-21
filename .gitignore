@@ -8,6 +8,7 @@ __pycache__/
 
 # Downloaded raw data (anyone can re-download it with src/data.py)
 data/*.csv
+data/rba/
 
 # Mac clutter
 .DS_Store

@@ -5,3 +5,5 @@ matplotlib
 python-dotenv
 alpaca-py
 scipy
+openpyxl
+xlrd

@@ -1,7 +1,7 @@
-# Trading Algo: a two-book systematic trading project
+# Trading Algo: a systematic trading project, run like a small desk
 
 I built a small trading desk in Python
-and ran it like a real one: two "books", every rule written down before testing,
+and ran it like a real one: separate "books", every rule written down before testing,
 realistic costs, and honest results, including the stuff that didn't work.
 
 Most backtests you see online look amazing. Mine mostly don't, and that's kind
@@ -12,6 +12,7 @@ of the point. Here's what's in here:
 | **Book 1 (core)** | Cross-asset trend following on 8 ETFs, risk-parity sizing | **Works.** Backtested 2008-2026, going live in paper trading |
 | **Book 2 (tactical), attempt #1** | Intraday mean reversion on 10 ETFs, 15-min bars | **Failed.** No edge, even before costs |
 | **Book 2 (tactical), attempt #2** | Volatility risk premium: short delta-hedged SPY straddles | **Failed.** Premium too thin at the money once you price it right |
+| **Book 3 (FX)** | Long/short currency scorecard: carry, momentum, fair value vs. yields | **Rules locked, not backtested yet** ([design](docs/book3_fx_scorecard.md)) |
 
 ---
 
@@ -72,7 +73,9 @@ account:
 - Safety checks: refuses stale data, rounds shares down so no leverage sneaks in,
   won't double-send if old orders are still open.
 
-First live rebalance: the week of Nov 27, 2026. Weekly trader's notes coming.
+First live rebalance: planned for Tuesday, Dec 22, 2026. It was meant to start the week of
+Nov 27, but I missed the first Fridays. Dec 22 is a one-time exception to the Friday rule,
+because Dec 25 and Jan 1 are market holidays. The next normal rebalance is Friday, Jan 8.
 
 ---
 
@@ -210,10 +213,12 @@ it fail would just be overfitting. So Book 2 ends here, as research.
 | `src/option_pricing.py` | Black-Scholes, Greeks, implied vol, American binomial tree |
 | `src/vol_engine.py` | Delta-hedged straddle simulator |
 | `src/vol_data.py` | SPY, VIX, VIX3M, T-bill data + quality checks |
+| `src/book3_data.py` | Book 3 data: ECB exchange rates, 2-year yields from six official sources, overnight rates |
+| `src/book3_strategy.py`, `src/book3_backtest.py` | Book 3 signals, engine and pass/fail report |
 | `src/check_*.py` | The validation checks: early exercise, Monte Carlo, real option prices |
 | `src/vol_backtest.py` | Book 2 attempt #2 backtest |
-| `tests/` | 27 tests on made-up data where the right answer is known |
-| `docs/` | The pre-registered designs and results for Book 2 |
+| `tests/` | Tests on made-up data where the right answer is known |
+| `docs/` | The pre-registered designs for Books 2 and 3, and the Book 2 results |
 
 ## How to run it
 
@@ -236,11 +241,9 @@ Alpaca keys go in a `.env` file (see `.env.example`). It's git-ignored and never
 
 ## What's next
 
-- **Book 1 live:** first paper rebalance the week of Nov 27, 2026, then a weekly
-  trader's note on positions, P&L, and why.
-- **Volatility-regime filter for Book 1** (VIX vs. VIX3M): designed carefully this time,
-  since Book 2 showed this filter reacts *after* the spike.
-- **Book 3 (maybe):** statistical arbitrage / relative value, using survivorship-free
-  stock data.
+- **Book 1 live:** first paper trades planned for Dec 22, 2026, then a weekly trader's
+  note on positions, P&L, and why.
+- **Book 3:** code built and independently reviewed. Next, one official backtest against
+  the pass/fail bar set in advance. The result gets reported either way.
 
 *Paper trading only. Not investment advice.*

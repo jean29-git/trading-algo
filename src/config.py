@@ -99,3 +99,32 @@ VOL_IV_SCALE = 0.837          # MEASURED: real at-the-money SPY implied vol = 83
 VOL_OPTION_HALF_SPREAD = 0.09 # MEASURED: $ per share per option, paid on every option trade
 VOL_OPTION_HALF_SPREAD_STRESS = 0.18
 VOL_HEDGE_COST_BPS = 1        # SPY share trades for the delta hedge
+
+
+# ===========================================================================
+# BOOK 3: the FX scorecard (carry + momentum + fair value, long/short vs USD).
+# Rules: docs/book3_fx_scorecard.md, committed before any backtest.
+# ===========================================================================
+
+BOOK3_CURRENCIES = ["EUR", "GBP", "JPY", "AUD", "CAD"]  # each traded against USD
+BOOK3_START_DATE = "2006-04-01"     # first month with every data source available
+BOOK3_SPLIT_DATE = "2016-08-01"     # the pass bar needs a profit in both halves
+
+# Signals
+BOOK3_MOMENTUM_DAYS = 63            # 3-month spot return
+BOOK3_FAIR_VALUE_DAYS = 250         # rolling window of the price-vs-yields line (~1 year)
+BOOK3_FAIR_VALUE_MIN_DAYS = 200     # fewer valid days than this: no score
+BOOK3_YIELD_LAG_DAYS = 2            # pair each price with the yield from 2 days earlier
+BOOK3_MAX_STALE_DAYS = 5            # carry a missing yield forward this long at most
+
+# Portfolio
+BOOK3_PER_SIDE = 2                  # long the best 2, short the worst 2
+BOOK3_SIDE_WEIGHT = 0.50            # 50% of the book long, 50% short: no leverage
+BOOK3_VOL_DAYS = 60                 # volatility window for sizing
+BOOK3_DRIFT_LIMIT = 0.05            # resize a side if a position is 5% of the book off target
+
+# Costs, and the stress test (double)
+BOOK3_COST_BPS = 2                  # per side, per dollar traded
+BOOK3_FINANCING = 0.005             # broker's markup per year on the size of open positions
+BOOK3_COST_BPS_STRESS = 4
+BOOK3_FINANCING_STRESS = 0.010
