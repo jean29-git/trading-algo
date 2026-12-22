@@ -128,3 +128,25 @@ BOOK3_COST_BPS = 2                  # per side, per dollar traded
 BOOK3_FINANCING = 0.005             # broker's markup per year on the size of open positions
 BOOK3_COST_BPS_STRESS = 4
 BOOK3_FINANCING_STRESS = 0.010
+
+
+# ===========================================================================
+# BOOK 4: long/short US stocks (value + momentum + profitability).
+# Rules: docs/book4_stock_scores.md, committed before any backtest.
+# ===========================================================================
+
+BOOK4_SCORES = ["value", "momentum", "profitability"]   # one mini-book each, equal capital
+BOOK4_START = "2006-04"             # first month of the official test
+BOOK4_SPLIT = "2016-08"             # first month of the second half
+BOOK4_END = "2026-10"               # last month of the official test
+BOOK4_MIN_SHARPE = 0.5              # the pass bar
+BOOK4_SIDE_WEIGHT = 0.50            # 50% of the book long, 50% short: no leverage
+
+# Share of each side replaced every month. ASSUMPTIONS: the data doesn't show trading.
+BOOK4_TURNOVER = {"value": 0.05, "momentum": 0.40, "profitability": 0.05}
+
+# Costs, and the stress test (double)
+BOOK4_COST_BPS = 10                 # per dollar traded
+BOOK4_BORROW = 0.005                # yearly fee on the stocks we short
+BOOK4_COST_BPS_STRESS = 20
+BOOK4_BORROW_STRESS = 0.010
