@@ -78,7 +78,7 @@ def show(title, rows):
 
 def late_signal(prices, weights, start, cash):
     """Trade on Friday, but with the signal from 1, 2 or 5 trading days earlier."""
-    return {f"{d} days old" if d else "Official (same day)":
+    return {f"{d} day{'s' * (d > 1)} old" if d else "Official (same day)":
             summary(run_backtest(prices, weights.shift(d), start)["return"], cash) for d in (0, 1, 2, 5)}
 
 
@@ -268,6 +268,14 @@ def main():
     print(f"Best of {IDEAS_TESTED} worthless ideas: Sharpe {np.median(best):.2f} (middle), "
           f"{np.percentile(best, 95):.2f} (top 5%). They reach mine {np.mean(best >= mine):.0%} of the time.")
 
+    # Added AFTER seeing the answers above, so it counts for less. One mix, no search.
+    half_half = 0.5 * trend + 0.5 * sixty_forty
+    show("11. Does it help next to 60/40? (question added after the results)", {
+        "60/40": summary(sixty_forty, cash),
+        "Half 60/40, half trend": summary(half_half, cash),
+        "Half 60/40, half same ETFs always held": summary(0.5 * basket + 0.5 * sixty_forty, cash)})
+    print(f"Daily correlation of trend with 60/40: {trend.corr(sixty_forty):.2f}")
+
     RESULTS_DIR.mkdir(exist_ok=True)
     fig, (left, right) = plt.subplots(1, 2, figsize=(12, 4.6))
     for name, r, color in (("Trend", trend, "#2a78d6"), ("60/40 + T-bills, same vol", safe_mix, "#898781"),
@@ -279,7 +287,7 @@ def main():
     right.axvline(mine, color="#2a78d6", lw=2)
     right.annotate(f"mine {mine:.2f}", (mine, right.get_ylim()[1] * 0.95), xytext=(6, 0),
                    textcoords="offset points", color="#2a78d6", va="top")
-    right.set_title(f"Sharpe of {RANDOM_RUNS} runs with the signals on the wrong dates", loc="left")
+    right.set_title(f"Sharpe of {RANDOM_RUNS:,} runs with the signals on the wrong dates", loc="left")
     right.set_xlabel("Sharpe above T-bills")
     for ax in (left, right):
         ax.spines[["top", "right"]].set_visible(False)

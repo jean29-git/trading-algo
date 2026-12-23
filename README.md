@@ -29,6 +29,11 @@ on Fridays, 5bp costs, no leverage. SPY, EFA, EEM, TLT, IEF, GLD, DBC, UUP.
 
 It loses less in a crash, but it costs you return.
 
+I stress-tested it eleven ways. The result doesn't depend on one ETF, one weekday or one setting.
+But holding the same ETFs at a constant 65%, with no timing, gives about the same return and a better
+Sharpe (0.60). What the timing adds is long crashes: +3.1% in 2008-09 and +1.4% in 2022.
+[More](docs/trend_robustness.md)
+
 ## What didn't work
 
 **2a. Intraday mean reversion.** Bought sharp dips, sold the bounce. There was no edge, and
@@ -46,5 +51,7 @@ than half of it on spot and the rest on costs. Worst month was October 2008, sho
 ```bash
 pip install -r requirements.txt
 python src/data.py && python src/backtest.py   # trend following
+python src/robustness.py                       # its stress tests, about a minute
+python tests/test_backtest.py                  # its tests
 python src/rebalance.py                        # this week's orders, prints only
 ```
