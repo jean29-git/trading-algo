@@ -16,6 +16,7 @@ import pandas as pd
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 from backtest import metrics, run_backtest, sharpe   # noqa: E402
 from config import CASH_TICKER, LOOKBACK_DAYS, UNIVERSE  # noqa: E402
+from robustness import bootstrap, less_risk, make_weights, random_dates  # noqa: E402
 from strategy import inverse_vol_weights, target_weights, trend_signal  # noqa: E402
 
 FRIDAY = pd.Timestamp("2024-01-05")
@@ -148,6 +149,47 @@ def test_metrics_on_a_known_path():
     result["equity"] = (1 + r).cumprod()
     m = metrics(result)
     assert m["Annual return"] == "8.0%" and m["Max drawdown"] == "-10.0%"
+
+
+# ------------------------------------------------------ robustness checks
+
+def test_robustness_uses_the_official_strategy():
+    prices = random_prices()[list(UNIVERSE)]
+    pd.testing.assert_frame_equal(make_weights(prices), target_weights(prices))
+    assert not make_weights(prices, lookback=126).equals(target_weights(prices))
+
+
+def test_wrong_dates_check_catches_a_strategy_that_really_works():
+    """Build a market with obvious trends: long good years, then long bad years.
+    Real timing must beat almost all of the same signals on the wrong dates."""
+    prices = random_prices(days=2500, seed=5)
+    regime = np.where((np.arange(2500) // 625) % 2 == 0, 0.0015, -0.0015)
+    for etf in UNIVERSE:
+        prices[etf] *= np.exp(regime.cumsum())
+    cash = prices[CASH_TICKER].pct_change()
+    weights = target_weights(prices[list(UNIVERSE)])
+    start = weights.dropna().index[0]
+    mine = sharpe(run_backtest(prices, weights, start)["return"], cash)
+    wrong, _ = random_dates(prices, start, cash, runs=60)
+    assert np.mean(mine > wrong) > 0.9, (mine, np.percentile(wrong, 90))
+
+
+def test_bootstrap_range_is_wide_and_centred():
+    dates = pd.bdate_range("2010-01-01", periods=2520)
+    rng = np.random.default_rng(4)
+    a = pd.Series(rng.normal(0.0003, 0.005, 2520), dates)
+    cash = pd.Series(0.0, dates)
+    same, also, gap = bootstrap(a, a, cash, runs=400)
+    assert abs(np.median(same) - sharpe(a)) < 0.1
+    assert np.allclose(gap, 0)                          # a strategy never beats itself
+    assert 0.2 < same.std() < 0.45                      # theory: about 1 / sqrt(10 years) = 0.32
+
+
+def test_mixing_in_tbills_keeps_the_sharpe():
+    dates = pd.bdate_range("2010-01-01", periods=1000)
+    a = pd.Series(np.random.default_rng(6).normal(0.0005, 0.01, 1000), dates)
+    cash = pd.Series(0.0001, dates)
+    assert abs(sharpe(less_risk(a, cash, 0.4), cash) - sharpe(a, cash)) < 1e-9
 
 
 if __name__ == "__main__":
