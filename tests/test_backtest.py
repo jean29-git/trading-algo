@@ -160,10 +160,13 @@ def test_robustness_uses_the_official_strategy():
 
 
 def test_wrong_dates_check_catches_a_strategy_that_really_works():
-    """Build a market with obvious trends: long good years, then long bad years.
-    Real timing must beat almost all of the same signals on the wrong dates."""
-    prices = random_prices(days=2500, seed=5)
-    regime = np.where((np.arange(2500) // 625) % 2 == 0, 0.0015, -0.0015)
+    """Build a market with obvious trends: good spells and bad spells of uneven length.
+    Real timing must beat almost all of the same signals on the wrong dates.
+    (Uneven matters: with a regular cycle, sliding the signals can line them up again.)"""
+    spells = [700, 400, 1100, 600, 350, 500, 900, 750]
+    signs = np.repeat([1, -1] * 4, spells)
+    prices = random_prices(days=len(signs), seed=5)
+    regime = 0.0015 * signs
     for etf in UNIVERSE:
         prices[etf] *= np.exp(regime.cumsum())
     cash = prices[CASH_TICKER].pct_change()
