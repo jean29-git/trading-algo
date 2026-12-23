@@ -16,7 +16,7 @@ import pandas as pd
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 from backtest import metrics, run_backtest, sharpe   # noqa: E402
 from config import CASH_TICKER, LOOKBACK_DAYS, UNIVERSE  # noqa: E402
-from robustness import bootstrap, less_risk, make_weights, random_dates  # noqa: E402
+from robustness import best_of_several, bootstrap, less_risk, make_weights, random_dates, walk_forward  # noqa: E402
 from strategy import inverse_vol_weights, target_weights, trend_signal  # noqa: E402
 
 FRIDAY = pd.Timestamp("2024-01-05")
@@ -186,6 +186,27 @@ def test_bootstrap_range_is_wide_and_centred():
     assert abs(np.median(same) - sharpe(a)) < 0.1
     assert np.allclose(gap, 0)                          # a strategy never beats itself
     assert 0.2 < same.std() < 0.45                      # theory: about 1 / sqrt(10 years) = 0.32
+
+
+def test_walk_forward_only_uses_the_past():
+    """Scramble the last two years. Every pick made before them must stay the same."""
+    prices = random_prices(days=2000)
+    cash = prices[CASH_TICKER].pct_change()
+    start = target_weights(prices[list(UNIVERSE)]).dropna().index[0]
+    _, picks = walk_forward(prices, start, cash, first_years=2)
+    changed = prices.copy()
+    last = changed.index[-1].year - 1
+    late = changed.index >= f"{last}-01-01"
+    changed.loc[late, list(UNIVERSE)] *= np.random.default_rng(8).uniform(0.7, 1.3, (late.sum(), 8))
+    _, picks2 = walk_forward(changed, start, cash, first_years=2)
+    before = [y for y in picks if y <= last]            # the pick for `last` is made the day before it
+    assert len(before) >= 2 and [picks[y] for y in before] == [picks2[y] for y in before]
+
+
+def test_testing_more_ideas_makes_luck_look_better():
+    one, five = best_of_several(2520, ideas=1), best_of_several(2520, ideas=5)
+    assert abs(np.median(one)) < 0.02                   # one worthless idea: around zero
+    assert 0.30 < np.median(five) < 0.40                # best of five over 10 years: about 0.36
 
 
 def test_mixing_in_tbills_keeps_the_sharpe():

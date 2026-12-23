@@ -22,6 +22,8 @@ from config import CASH_TICKER, COST_BPS, LOOKBACK_DAYS, UNIVERSE, VOL_DAYS
 ETFS = list(UNIVERSE)
 RANDOM_RUNS = 1000
 BLOCK_DAYS = 60          # ~3 months, so each block keeps its own calm or stormy market
+TRENDS = {f"{round(d / 21)} months": d for d in (63, 126, 189, 252, 315, 378)}
+IDEAS_TESTED = 5         # strategies 1, 2a, 2b, 3 and 4
 SEED = 2026              # fixed, so everybody gets the same "random" numbers
 
 CRISES = {
@@ -97,10 +99,35 @@ def other_settings(prices, start, cash):
     grid = {}
     for vol_days in (20, 60, 120):
         grid[f"{vol_days}d vol"] = {
-            f"{round(lb / 21)} months": sharpe(run_backtest(
-                prices, make_weights(prices[ETFS], lb, vol_days), start)["return"], cash)
-            for lb in (63, 126, 189, 252, 315, 378)}
+            name: sharpe(run_backtest(
+                prices, make_weights(prices[ETFS], days, vol_days), start)["return"], cash)
+            for name, days in TRENDS.items()}
     return pd.DataFrame(grid)
+
+
+def walk_forward(prices, start, cash, first_years=3):
+    """Every January, switch to the trend length with the best Sharpe SO FAR.
+
+    This is what "just optimise it" would really have earned: the choice only uses the
+    past. (The small cost of switching isn't charged, so it's slightly flattered.)
+    """
+    runs = pd.DataFrame({name: run_backtest(prices, make_weights(prices[ETFS], days), start)["return"]
+                         for name, days in TRENDS.items()})
+    picks, pieces = {}, []
+    for year in range(start.year + first_years, runs.index[-1].year + 1):
+        past = runs.loc[:f"{year - 1}-12-31"]
+        picks[year] = max(TRENDS, key=lambda name: sharpe(past[name], cash))
+        pieces.append(runs.loc[f"{year}", picks[year]])
+    return pd.concat(pieces), picks
+
+
+def best_of_several(n_days, ideas=IDEAS_TESTED, runs=20_000, seed=SEED):
+    """The best Sharpe you'd get by testing several ideas that all have zero edge.
+
+    Over n days, a worthless strategy's Sharpe is random: average 0, spread 1 / sqrt(years).
+    """
+    luck = np.random.default_rng(seed).normal(0, 1 / np.sqrt(n_days / 252), (runs, ideas))
+    return luck.max(axis=1)
 
 
 def drop_one(prices, start, cash):
@@ -194,6 +221,11 @@ def main():
     show("3. What if I traded another day?", other_days(prices, weights, start, cash))
     grid = other_settings(prices, start, cash)
     print(f"\n=== 4. What if I had picked other settings? (Sharpe) ===\n{grid.round(2).to_string()}")
+    switched, picks = walk_forward(prices, start, cash)
+    show("4b. What if I re-picked the best trend length every January?", {
+        "Re-picked every year": summary(switched, cash),
+        "Official, same dates": summary(trend.loc[switched.index], cash)})
+    print("Picked:", ", ".join(f"{year}: {name}" for year, name in picks.items()))
     show("5. Is it all one market?", drop_one(prices, start, cash))
     print("\nEarned above T-bills, % a year, before costs:")
     print((contributions(prices, weights, start) * 100).round(2).to_string())
@@ -230,6 +262,11 @@ def main():
     for name, x in (("Trend", a), ("Basket, always held", b), ("Trend minus basket", gap)):
         print(f"{name:<20} {np.percentile(x, 5):+.2f} to {np.percentile(x, 95):+.2f}   "
               f"above zero in {np.mean(x > 0):.0%}")
+
+    best = best_of_several(len(trend))
+    print(f"\n=== 10. I tested {IDEAS_TESTED} ideas. Could the best one just be lucky? ===")
+    print(f"Best of {IDEAS_TESTED} worthless ideas: Sharpe {np.median(best):.2f} (middle), "
+          f"{np.percentile(best, 95):.2f} (top 5%). They reach mine {np.mean(best >= mine):.0%} of the time.")
 
     RESULTS_DIR.mkdir(exist_ok=True)
     fig, (left, right) = plt.subplots(1, 2, figsize=(12, 4.6))
