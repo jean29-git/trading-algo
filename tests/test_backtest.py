@@ -1,0 +1,158 @@
+"""
+Hand-checkable tests for Strategy 1 (trend following).
+
+Made-up prices where we can work out the answer on paper, plus the most
+important test of all: changing FUTURE prices must never change a PAST decision.
+
+Run from the project folder:   python tests/test_backtest.py
+"""
+
+import sys
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
+from backtest import metrics, run_backtest, sharpe   # noqa: E402
+from config import CASH_TICKER, LOOKBACK_DAYS, UNIVERSE  # noqa: E402
+from strategy import inverse_vol_weights, target_weights, trend_signal  # noqa: E402
+
+FRIDAY = pd.Timestamp("2024-01-05")
+
+
+def random_prices(days=600, seed=1):
+    """Eight fake ETFs plus T-bills: random walks with different volatilities."""
+    rng = np.random.default_rng(seed)
+    dates = pd.bdate_range("2020-01-01", periods=days)
+    vols = np.array([0.012, 0.012, 0.015, 0.009, 0.004, 0.010, 0.012, 0.005])
+    moves = rng.normal(0.0002, 1, (days, 8)) * vols
+    prices = pd.DataFrame(100 * np.exp(moves.cumsum(axis=0)), dates, list(UNIVERSE))
+    prices[CASH_TICKER] = 100 * 1.0001 ** np.arange(days)
+    return prices
+
+
+def two_assets(a, b, start=FRIDAY):
+    """Prices for two made-up assets, one row per weekday from a Friday."""
+    return pd.DataFrame({"A": a, "B": b}, index=pd.bdate_range(start, periods=len(a)), dtype=float)
+
+
+# ---------------------------------------------------------------- the signal
+
+def test_trend_signal_needs_12_months_then_follows_the_sign():
+    n = LOOKBACK_DAYS + 1
+    prices = pd.DataFrame({"up": np.linspace(100, 110, n), "down": np.linspace(100, 90, n),
+                           "flat": np.full(n, 100.0)}, index=pd.bdate_range("2020-01-01", periods=n))
+    signal = trend_signal(prices)
+    assert signal.iloc[:-1].isna().all().all()          # no opinion before 12 months of history
+    assert signal.iloc[-1].tolist() == [1.0, 0.0, 0.0]  # exactly 0% is NOT an uptrend
+
+
+def test_weights_add_up_to_100_with_no_leverage_and_no_shorts():
+    prices = random_prices()
+    w = target_weights(prices[list(UNIVERSE)]).dropna()
+    assert len(w) > 300
+    assert np.allclose(w.sum(axis=1), 1.0)
+    assert (w >= -1e-12).all().all()
+    # An asset that is switched off sends its share to T-bills, not to the others.
+    basket = inverse_vol_weights(prices[list(UNIVERSE)]).loc[w.index]
+    on = w[list(UNIVERSE)] > 0
+    assert np.allclose(w[list(UNIVERSE)].where(on, 0), basket.where(on, 0))
+
+
+def test_half_the_volatility_gets_twice_the_weight():
+    moves = np.tile([0.01, -0.01], 50)
+    prices = pd.DataFrame({"calm": 100 * (1 + moves).cumprod(), "wild": 100 * (1 + 2 * moves).cumprod()},
+                          index=pd.bdate_range("2020-01-01", periods=100))
+    w = inverse_vol_weights(prices).iloc[-1]
+    assert abs(w["calm"] / w["wild"] - 2) < 1e-9
+
+
+# ---------------------------------------------------------- no look-ahead
+
+def test_future_prices_never_change_past_decisions():
+    """Scramble every price after a cut-off date. Weights and results up to that date
+    must stay identical. If the strategy peeked at the future, this would fail."""
+    prices = random_prices()
+    cut = prices.index[450]
+    changed = prices.copy()
+    rng = np.random.default_rng(9)
+    after = changed.index > cut
+    changed.loc[after] *= rng.uniform(0.5, 1.5, (after.sum(), changed.shape[1]))
+
+    w1, w2 = target_weights(prices[list(UNIVERSE)]), target_weights(changed[list(UNIVERSE)])
+    pd.testing.assert_frame_equal(w1.loc[:cut], w2.loc[:cut])
+    start = w1.dropna().index[0]
+    r1, r2 = run_backtest(prices, w1, start), run_backtest(changed, w2, start)
+    pd.testing.assert_frame_equal(r1.loc[:cut], r2.loc[:cut])
+    assert not np.allclose(r1["return"].loc[cut:].iloc[1:], r2["return"].loc[cut:].iloc[1:])
+
+
+def test_fridays_trade_earns_nothing_on_friday():
+    """A jumps 10% on the Friday we buy it. We bought at that close, so we get none of it."""
+    prices = two_assets([100, 100, 100, 100, 100, 110, 121], [100] * 7)  # days 0 and 5 are Fridays
+    weights = pd.DataFrame({"A": [0, 0, 0, 0, 0, 1, 1], "B": 0}, index=prices.index, dtype=float)
+    result = run_backtest(prices, weights, prices.index[0], cost_bps=0)
+    assert result["return"].iloc[5] == 0                # bought at Friday's close
+    assert abs(result["return"].iloc[6] - 0.10) < 1e-12  # Monday's +10% is ours
+
+
+# ------------------------------------------------------- trading and costs
+
+def test_only_trades_on_fridays():
+    prices = random_prices()
+    w = target_weights(prices[list(UNIVERSE)])
+    result = run_backtest(prices, w, w.dropna().index[0])
+    traded = result[result["turnover"] > 0]
+    assert set(traded.index.weekday) == {4}
+
+
+def test_cost_is_5bp_of_what_is_traded():
+    """First Friday: buy 60% A and 40% B, so 100% of the book is traded: 5bp.
+    Next Friday, with no price moves: nothing to trade, nothing to pay."""
+    prices = two_assets([100] * 6, [100] * 6)
+    weights = pd.DataFrame({"A": 0.6, "B": 0.4}, index=prices.index)
+    result = run_backtest(prices, weights, prices.index[0], cost_bps=5)
+    assert abs(result["cost"].iloc[0] - 0.0005) < 1e-15
+    assert abs(result["cost"].iloc[1:].sum()) < 1e-15
+
+
+def test_positions_drift_and_are_brought_back_on_friday():
+    """50/50, then A gains 20% over the week. The book is worth 1.10, A is 60 of it (54.55%).
+    Friday sells A from 54.55% to 50% and buys B with it: 9.09% of the book traded."""
+    prices = two_assets([100, 120, 120, 120, 120, 120], [100] * 6)
+    weights = pd.DataFrame({"A": 0.5, "B": 0.5}, index=prices.index)
+    result = run_backtest(prices, weights, prices.index[0], cost_bps=0)
+    assert abs(result["equity"].iloc[-1] - 1.10) < 1e-12
+    assert abs(result["turnover"].iloc[-1] - 2 * (0.6 / 1.1 - 0.5)) < 1e-12
+
+
+# --------------------------------------------------------------- metrics
+
+def test_sharpe_is_measured_above_tbills():
+    """A strategy that only holds T-bills has taken no risk and must not score."""
+    dates = pd.bdate_range("2024-01-01", periods=500)
+    rng = np.random.default_rng(3)
+    cash = pd.Series(0.0002, dates)
+    noise = pd.Series(rng.normal(0, 0.005, 500), dates)
+    noise -= noise.mean()                               # average exactly zero
+    assert abs(sharpe(cash + noise, cash)) < 1e-9       # T-bills plus noise: 0
+    assert sharpe(cash + noise) > 0.5                   # forgetting T-bills looks like skill
+
+
+def test_metrics_on_a_known_path():
+    dates = pd.bdate_range("2024-01-01", periods=252)
+    r = pd.Series(0.0, dates)
+    r.iloc[10], r.iloc[20] = -0.10, 0.20                # down 10%, then up 20%: 0.9 x 1.2 = 1.08
+    result = pd.DataFrame({"return": r, "turnover": 0.0, "cost": 0.0, "risky": 1.0})
+    result["equity"] = (1 + r).cumprod()
+    m = metrics(result)
+    assert m["Annual return"] == "8.0%" and m["Max drawdown"] == "-10.0%"
+
+
+if __name__ == "__main__":
+    tests = [f for name, f in list(globals().items()) if name.startswith("test_")]
+    for test in tests:
+        test()
+        print(f"ok  {test.__name__}")
+    print(f"\n{len(tests)} tests passed")

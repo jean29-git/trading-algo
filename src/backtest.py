@@ -30,41 +30,57 @@ PRICES_FILE = ROOT / "data" / "prices.csv"
 RESULTS_DIR = ROOT / "results"
 
 
-def run_backtest(prices: pd.DataFrame, weights: pd.DataFrame, start) -> pd.DataFrame:
-    """Simulate holding `weights` (rebalanced weekly) and return daily results."""
-    prices = prices.loc[start:]
-    weights = weights.loc[start:]
-    returns = prices.pct_change().fillna(0)
-    cost_rate = COST_BPS / 10_000
+def run_backtest(prices: pd.DataFrame, weights: pd.DataFrame, start,
+                 cost_bps: float = COST_BPS, trade_day: int = REBALANCE_DAY) -> pd.DataFrame:
+    """Simulate holding `weights` (rebalanced weekly) and return daily results.
 
-    holdings = pd.Series(0.0, index=prices.columns)  # current weight in each asset
+    The last two arguments default to the official settings. Only src/robustness.py
+    changes them.
+    """
+    prices = prices.loc[start:]
+    columns = prices.columns
+    # Plain number tables (numpy) instead of pandas ones: same maths, about 50x faster.
+    returns = prices.pct_change().fillna(0).to_numpy()
+    targets = weights.loc[start:].reindex(columns=columns).fillna(0).to_numpy()
+    risky_columns = columns != CASH_TICKER
+    cost_rate = cost_bps / 10_000
+
+    holdings = np.zeros(len(columns))  # current weight in each asset
     rows = []
-    for date in prices.index:
+    for i, date in enumerate(prices.index):
         # 1) Today's market move changes the value of what we hold.
-        day_return = float((holdings * returns.loc[date]).sum())
+        day_return = float((holdings * returns[i]).sum())
         # Positions drift: winners grow as a share of the portfolio, losers shrink.
-        grown = holdings * (1 + returns.loc[date])
-        holdings = grown / (1 + day_return)
+        holdings = holdings * (1 + returns[i]) / (1 + day_return)
 
         # 2) On Fridays, trade to the new targets at the close.
         traded = 0.0
-        if date.weekday() == REBALANCE_DAY:
-            target = weights.loc[date].fillna(0)
-            traded = float((target - holdings).abs().sum())  # fraction of portfolio traded
-            holdings = target
+        if date.weekday() == trade_day:
+            traded = float(np.abs(targets[i] - holdings).sum())  # fraction of portfolio traded
+            holdings = targets[i].copy()
         cost = traded * cost_rate
 
         rows.append({"date": date, "return": day_return - cost,
                      "turnover": traded, "cost": cost,
-                     "risky": float(holdings.drop(CASH_TICKER, errors="ignore").sum())})
+                     "risky": float(holdings[risky_columns].sum())})
 
     result = pd.DataFrame(rows).set_index("date")
     result["equity"] = (1 + result["return"]).cumprod()
     return result
 
 
-def metrics(result: pd.DataFrame) -> dict:
-    """Headline numbers a trader looks at first."""
+def sharpe(returns: pd.Series, cash: pd.Series = None) -> float:
+    """Yearly return divided by yearly volatility, after subtracting T-bills if given.
+
+    T-bills are the return you get for taking no risk, so they don't count as skill.
+    Volatility is measured on the same difference.
+    """
+    excess = returns if cash is None else returns - cash.reindex(returns.index).fillna(0)
+    return float(excess.mean() / excess.std() * np.sqrt(252))
+
+
+def metrics(result: pd.DataFrame, cash: pd.Series = None) -> dict:
+    """Headline numbers a trader looks at first. `cash` = daily T-bill returns."""
     r = result["return"]
     years = len(r) / 252
     cagr = result["equity"].iloc[-1] ** (1 / years) - 1
@@ -74,7 +90,7 @@ def metrics(result: pd.DataFrame) -> dict:
     return {
         "Annual return": f"{cagr:.1%}",
         "Volatility": f"{vol:.1%}",
-        "Sharpe": f"{(r.mean() * 252) / vol:.2f}",
+        "Sharpe": f"{sharpe(r, cash):.2f}",
         "Max drawdown": f"{drawdown.min():.1%}",
         "Hit rate (weeks)": f"{(weekly > 0).mean():.0%}",
         "Turnover / year": f"{result['turnover'].sum() / years:.1f}x",
@@ -109,8 +125,10 @@ def main() -> None:
 
     end = prices.index[-1]
     print(f"\nBacktest {start.date()} to {end.date()}, costs {COST_BPS}bp per trade\n")
-    table = pd.DataFrame({name: metrics(res) for name, res in results.items()})
+    cash = trade_prices[CASH_TICKER].pct_change()
+    table = pd.DataFrame({name: metrics(res, cash) for name, res in results.items()})
     print(table.to_string())
+    print("\nSharpe is above T-bills (BIL).")
 
     RESULTS_DIR.mkdir(exist_ok=True)
     fig, ax = plt.subplots(figsize=(11, 5.5))
