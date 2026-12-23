@@ -32,7 +32,7 @@ skill.** Eight checks came out fine. The three that ask about skill didn't (7, 8
 | 1. Late signal | 0.42 with a signal one day old, against 0.47 | Fine |
 | 2. Costs | 0.40 at 10bp, 0.26 at 20bp, zero at about 40bp | Fine |
 | 3. Trading day | 0.42 (Thursday) to 0.51 (Tuesday) | Fine |
-| 4. Settings | 0.34 to 0.61 across 18 versions. 12 months is one of the weaker ones | Fine |
+| 4. Settings | 0.34 to 0.61 across 18 versions. Mine is in the middle | Fine |
 | 4b. Re-picking every year | 0.52 against 0.51. It picked 3 months every single year | Fine |
 | 5. One market | Lowest is 0.33, without SPY | Fine |
 | 6. Two halves | 0.38, then 0.57 | Fine |
