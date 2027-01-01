@@ -8,7 +8,7 @@ Run from the project folder:   python src/intraday_data.py
 """
 
 import os
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import pandas as pd
@@ -114,7 +114,7 @@ def quality_report(bars: pd.DataFrame, sessions: pd.DataFrame) -> None:
 def main() -> None:
     data, trading = connect()
     start = datetime.fromisoformat(INTRADAY_START_DATE)
-    end = datetime.now() - timedelta(minutes=20)  # free plan: SIP data is delayed 15 min
+    end = datetime.now(timezone.utc) - timedelta(minutes=20)  # free plan: SIP data is delayed 15 min
 
     sessions = trading_sessions(trading, start.date(), end.date())
     frames = []

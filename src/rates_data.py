@@ -26,9 +26,14 @@ FRED_URL = "https://fred.stlouisfed.org/graph/fredgraph.csv?id="
 
 
 def fetch(url):
-    reply = requests.get(url, timeout=90, headers={"User-Agent": "Mozilla/5.0 (research script)"})
-    reply.raise_for_status()
-    return reply.content.decode("utf-8")
+    for attempt in range(3):
+        try:
+            reply = requests.get(url, timeout=40)
+            reply.raise_for_status()
+            return reply.content.decode("utf-8")
+        except requests.RequestException:
+            if attempt == 2:
+                raise
 
 
 def fred(name):

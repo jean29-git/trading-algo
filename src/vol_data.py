@@ -12,15 +12,15 @@ from pathlib import Path
 import pandas as pd
 import yfinance as yf
 
+from data import yahoo_closes
+
 ROOT = Path(__file__).resolve().parent.parent
 VOL_DATA_FILE = ROOT / "data" / "vol_data.csv"
 TICKERS = {"SPY": "spy", "^VIX": "vix", "^VIX3M": "vix3m", "^IRX": "irx"}
 
 
 def download() -> pd.DataFrame:
-    raw = yf.download(list(TICKERS), start="2000-01-01", auto_adjust=False, progress=False)
-    data = raw["Close"][list(TICKERS)].rename(columns=TICKERS)
-    data.index = pd.to_datetime(data.index).tz_localize(None)
+    data = yahoo_closes(list(TICKERS), auto_adjust=False).rename(columns=TICKERS)
     data = data.dropna(subset=["spy"])
     # During market hours Yahoo adds a row for today, which isn't a closing price.
     data = data[data.index < pd.Timestamp.today().normalize()]

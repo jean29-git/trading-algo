@@ -4,6 +4,7 @@ Download daily ETF prices for the trend strategy and check them.
 Run from the project folder:   python src/data.py
 """
 
+import time
 from pathlib import Path
 
 import pandas as pd
@@ -15,14 +16,23 @@ DATA_DIR = Path(__file__).resolve().parent.parent / "data"
 PRICES_FILE = DATA_DIR / "prices.csv"
 
 
+def yahoo_closes(tickers: list, auto_adjust: bool) -> pd.DataFrame:
+    """Yahoo sometimes drops a ticker, so try again, and stop rather than save a hole."""
+    for wait in (0, 5, 15):
+        time.sleep(wait)
+        closes = yf.download(tickers, start="2000-01-01", auto_adjust=auto_adjust, progress=False)["Close"]
+        closes = closes.reindex(columns=tickers)
+        missing = list(closes.columns[closes.isna().all()])
+        if not missing:
+            closes.index = pd.to_datetime(closes.index).tz_localize(None)
+            return closes
+    raise SystemExit(f"Yahoo sent nothing for {', '.join(missing)}. Try again in a few minutes.")
+
+
 def download_prices() -> pd.DataFrame:
     """Adjusted closes, so dividends count. Raw prices would understate bond ETFs like TLT,
     which pay every month."""
-    tickers = list(UNIVERSE) + [CASH_TICKER]
-    raw = yf.download(tickers, start="2000-01-01", auto_adjust=True, progress=False)
-    prices = raw["Close"][tickers]
-    prices.index = pd.to_datetime(prices.index).tz_localize(None)
-    return prices
+    return yahoo_closes(list(UNIVERSE) + [CASH_TICKER], auto_adjust=True)
 
 
 def quality_report(prices: pd.DataFrame) -> None:
