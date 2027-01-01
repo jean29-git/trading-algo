@@ -1,11 +1,7 @@
 """
-Hand-checkable tests for the Book 2 engine.
+Tests for the intraday backtest: tiny made-up days where the answer is known.
 
-Each test builds a tiny made-up trading day where we can work out the
-right answer on paper, then checks the engine agrees. If the engine is
-wrong on a case this simple, the 10-year backtest can't be trusted.
-
-Run from the project folder:   python tests/test_book2_engine.py
+Run from the project folder:   python tests/test_intraday.py
 """
 
 import sys
@@ -15,8 +11,8 @@ import numpy as np
 import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
-from book2_backtest import simulate          # noqa: E402
-from book2_strategy import indicators, regime_filter  # noqa: E402
+from intraday_backtest import simulate          # noqa: E402
+from intraday_strategy import indicators, regime_filter  # noqa: E402
 
 N_BARS = 26  # one full trading day
 

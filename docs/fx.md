@@ -1,4 +1,4 @@
-# 3. FX: carry, momentum, value
+# FX: carry, momentum, value
 
 Rules set 2026-12-20, before the backtest. Run once on 2026-12-22, then dropped.
 
@@ -35,6 +35,11 @@ FX from the ECB. 2-year yields from the US Treasury, ECB, Bank of England, Japan
 Finance, Reserve Bank of Australia (saved by hand) and Bank of Canada. Overnight rates from the
 BIS.
 
+The Reserve Bank of Australia blocks automated downloads, so save these two into `data/rba/` by hand:
+[f02dhist.xls](https://www.rba.gov.au/statistics/tables/xls-hist/f02dhist.xls) and
+[f2-data.csv](https://www.rba.gov.au/statistics/tables/csv/f2-data.csv). Then run `src/fx_data.py` and
+`src/fx_backtest.py`.
+
 Settled before the run:
 
 - The BIS euro rate never goes below 0%, but real overnight rates did, so I use EONIA, then €STR.
@@ -54,6 +59,8 @@ April 2006 to December 2026.
 | Vol | 3.9% | 3.9% | 3.9% |
 | Sharpe | -0.10 | -0.30 | 0.09 |
 | Max drawdown | -21.4% | -28.4% | -16.8% |
+
+![FX](../results/fx.png)
 
 It failed all three tests: Sharpe -0.10, -23.2% in total under stress, and -2.4% then -7.3% in
 the two halves. The margin of error on the Sharpe is about 0.22.

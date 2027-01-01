@@ -1,16 +1,15 @@
 """
-Can Strategy 1 (trend following) survive a trader's questions?
+Trend following: does it hold up?
 
-This changes ONE thing at a time and reruns the backtest. Nothing here picks
-new settings: the official strategy stays exactly as it was. The questions,
-and what would worry me, were written in docs/trend_robustness.md before
-running this on real prices.
+Changes one thing at a time and reruns the backtest. The strategy itself never changes.
+The questions, and what would worry me, were written in docs/trend_following.md before
+running this.
 
 Run from the project folder:   python src/robustness.py
 """
 
 import matplotlib
-matplotlib.use("Agg")  # save charts to files, don't open windows
+matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
@@ -23,8 +22,8 @@ ETFS = list(UNIVERSE)
 RANDOM_RUNS = 1000
 BLOCK_DAYS = 60          # ~3 months, so each block keeps its own calm or stormy market
 TRENDS = {f"{round(d / 21)} months": d for d in (63, 126, 189, 252, 315, 378)}
-IDEAS_TESTED = 5         # strategies 1, 2a, 2b, 3 and 4
-SEED = 2026              # fixed, so everybody gets the same "random" numbers
+IDEAS_TESTED = 5         # trend, intraday, short vol, FX and US stocks
+SEED = 2026              # fixed, so the random numbers are the same every time
 
 CRISES = {
     "2008 crash": ("2008-09-01", "2009-03-09"),
@@ -39,7 +38,7 @@ CRISES = {
 # ------------------------------------------------------------ building blocks
 
 def make_weights(prices, lookback=LOOKBACK_DAYS, vol_days=VOL_DAYS):
-    """Strategy 1's weights with other settings. The defaults are the official ones."""
+    """The trend weights with other settings. The defaults are the official ones."""
     inv = 1 / (prices.pct_change().rolling(vol_days).std() * np.sqrt(252))
     basket = inv.div(inv.sum(axis=1), axis=0)
     past = prices / prices.shift(lookback) - 1
@@ -145,7 +144,7 @@ def contributions(prices, weights, start):
     returns = prices.loc[start:].pct_change().fillna(0)
     # Fridays' targets, held until the next Friday (small drift inside the week is ignored).
     held = weights.loc[start:].copy()
-    held[held.index.weekday != 4] = np.nan
+    held[held.index.day_of_week != 4] = np.nan
     held = held.ffill().shift(1).fillna(0)
     return (held[ETFS] * returns[ETFS].sub(returns[CASH_TICKER], axis=0)).mean() * 252
 

@@ -1,19 +1,10 @@
 """
-Book 2, stage 1: intraday data pipeline.
+Intraday mean reversion: download 15-minute bars from Alpaca and check them.
 
-Downloads 15-minute bars for the 10 Book 2 ETFs from Alpaca, keeps only
-regular trading hours, and runs quality checks before anything else
-touches the data.
+Regular hours only: before and after the session, volume is thin and spreads are wide.
+The exchange calendar gives each day's real open and close, so half days are right.
 
-Two details that matter for a trader:
-  - Regular hours only. Alpaca also returns pre-market and after-hours
-    bars, where volume is thin and spreads are wide. Dips there are not
-    the kind we want to buy, so we drop them.
-  - We use the official exchange calendar for each day's open and close,
-    so half days (e.g. the day after Thanksgiving, closing at 1pm) and
-    holidays are handled correctly instead of assuming 9:30-16:00 always.
-
-Run from the project folder:   python src/book2_data.py
+Run from the project folder:   python src/intraday_data.py
 """
 
 import os
@@ -29,19 +20,18 @@ from alpaca.trading.client import TradingClient
 from alpaca.trading.requests import GetCalendarRequest
 from dotenv import load_dotenv
 
-from config import BOOK2_BAR_MINUTES, BOOK2_START_DATE, BOOK2_UNIVERSE
+from config import INTRADAY_BAR_MINUTES, INTRADAY_START_DATE, INTRADAY_UNIVERSE
 
 ROOT = Path(__file__).resolve().parent.parent
-BARS_FILE = ROOT / "data" / "book2_bars_15min.csv"
+BARS_FILE = ROOT / "data" / "intraday_bars.csv"
 NY = "America/New_York"
 
 
 def connect():
-    """Log in with the Book 2 paper keys from .env (data access only, no orders here)."""
     load_dotenv(ROOT / ".env")
-    key, secret = os.getenv("ALPACA_BOOK2_API_KEY"), os.getenv("ALPACA_BOOK2_SECRET_KEY")
+    key, secret = os.getenv("ALPACA_API_KEY"), os.getenv("ALPACA_SECRET_KEY")
     if not key or "your_" in key:
-        raise SystemExit("No Book 2 keys found: paste them into the .env file first.")
+        raise SystemExit("No keys found: paste your Alpaca paper keys into the .env file first.")
     return StockHistoricalDataClient(key, secret), TradingClient(key, secret, paper=True)
 
 
@@ -57,21 +47,19 @@ def trading_sessions(trading: TradingClient, start, end) -> pd.DataFrame:
         if sessions[col].dt.tz is None:
             sessions[col] = sessions[col].dt.tz_localize(NY)
     sessions["expected_bars"] = ((sessions["close"] - sessions["open"])
-                                 / pd.Timedelta(minutes=BOOK2_BAR_MINUTES)).astype(int)
+                                 / pd.Timedelta(minutes=INTRADAY_BAR_MINUTES)).astype(int)
     return sessions.set_index("date")
 
 
 def download_bars(data: StockHistoricalDataClient, ticker: str, start, end) -> pd.DataFrame:
-    """All 15-minute bars for one ETF, timestamps in New York time.
+    """All 15-minute bars for one ETF, adjusted for splits and dividends.
 
-    feed=SIP: the consolidated tape (every US exchange). The free default
-    (IEX) is one exchange with ~2% of volume, so its highs and lows would
-    miss real moves.
-    adjustment=ALL: splits and dividends folded into past prices, like Book 1.
+    SIP covers every US exchange. The free default (IEX) is about 2% of volume, so its
+    highs and lows miss real moves.
     """
     bars = data.get_stock_bars(StockBarsRequest(
         symbol_or_symbols=ticker,
-        timeframe=TimeFrame(BOOK2_BAR_MINUTES, TimeFrameUnit.Minute),
+        timeframe=TimeFrame(INTRADAY_BAR_MINUTES, TimeFrameUnit.Minute),
         start=start,
         end=end,
         adjustment=Adjustment.ALL,
@@ -90,8 +78,7 @@ def regular_hours_only(bars: pd.DataFrame, sessions: pd.DataFrame) -> pd.DataFra
 
 
 def quality_report(bars: pd.DataFrame, sessions: pd.DataFrame) -> None:
-    """The checks a trader would want before trusting intraday numbers."""
-    print("\n=== Book 2 data quality report (regular hours only) ===")
+    print("\n=== Intraday data quality report (regular hours only) ===")
     print(f"{'Ticker':<6} {'First day':<11} {'Days':>5} {'Bars':>8} {'Missing':>8} "
           f"{'Full days':>9} {'Worst bar':>10} {'Best bar':>9}")
 
@@ -126,12 +113,12 @@ def quality_report(bars: pd.DataFrame, sessions: pd.DataFrame) -> None:
 
 def main() -> None:
     data, trading = connect()
-    start = datetime.fromisoformat(BOOK2_START_DATE)
+    start = datetime.fromisoformat(INTRADAY_START_DATE)
     end = datetime.now() - timedelta(minutes=20)  # free plan: SIP data is delayed 15 min
 
     sessions = trading_sessions(trading, start.date(), end.date())
     frames = []
-    for ticker in BOOK2_UNIVERSE:
+    for ticker in INTRADAY_UNIVERSE:
         print(f"Downloading {ticker}...", flush=True)
         frames.append(regular_hours_only(download_bars(data, ticker, start, end), sessions))
     bars = pd.concat(frames, ignore_index=True)

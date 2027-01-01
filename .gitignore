@@ -1,14 +1,13 @@
-# Secrets: API keys live here and must NEVER go to GitHub
+# API keys
 .env
 
-# Python virtual environment and caches
 .venv/
 __pycache__/
 *.pyc
 
-# Downloaded raw data (anyone can re-download it with src/data.py)
+# Downloaded data and order logs
 data/*.csv
 data/rba/
+live/
 
-# Mac clutter
 .DS_Store

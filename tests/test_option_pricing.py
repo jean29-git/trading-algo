@@ -1,9 +1,6 @@
 """
 Tests for the option pricer: textbook values and no-arbitrage relationships.
 
-If the pricer fails any of these, every number built on it (the backtest,
-the hedges, the crash sizing) would be wrong.
-
 Run from the project folder:   python tests/test_option_pricing.py
 """
 

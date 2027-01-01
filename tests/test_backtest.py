@@ -1,8 +1,6 @@
 """
-Hand-checkable tests for Strategy 1 (trend following).
-
-Made-up prices where we can work out the answer on paper, plus the most
-important test of all: changing FUTURE prices must never change a PAST decision.
+Tests for trend following, on made-up prices where the answer is known.
+The important one: changing future prices must never change a past decision.
 
 Run from the project folder:   python tests/test_backtest.py
 """

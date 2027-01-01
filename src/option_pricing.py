@@ -1,25 +1,8 @@
 """
-Option pricing toolkit for Book 2 (volatility risk premium).
+Option pricing: Black-Scholes, Greeks, implied vol, and a binomial tree for American options.
 
-Four tools:
-
-1. black_scholes(): the price of a EUROPEAN call or put (exercise only at
-   expiry), with a continuous dividend yield q because SPY pays dividends.
-2. greeks(): how that price reacts to the market:
-     delta = change in option price per $1 move in SPY  -> what we hedge
-     gamma = change in delta per $1 move                -> why hedging costs us on big moves
-     vega  = change in price per 1 vol point            -> our exposure to implied vol
-     theta = change in price per day that passes        -> the time decay we collect
-3. implied_vol(): runs Black-Scholes backwards: given a market price, which
-   volatility makes the formula match it? This is how traders quote options.
-4. binomial_tree(): Cox-Ross-Rubinstein tree. Handles AMERICAN options
-   (exercise any day, like real SPY options) by checking at every node
-   whether exercising now beats holding. Used to measure how wrong the
-   European Black-Scholes formula is for the SPY options we trade.
-
-Conventions: S = spot price, K = strike, T = years to expiry, r = interest
-rate, q = dividend yield, sigma = volatility (0.20 = 20%), all annualised and
-continuously compounded. kind = "call" or "put".
+S = spot, K = strike, T = years to expiry, r = interest rate, q = dividend yield,
+sigma = volatility (0.20 = 20%). Yearly, continuously compounded. kind = "call" or "put".
 """
 
 import numpy as np
@@ -30,7 +13,6 @@ SQRT_2PI = np.sqrt(2 * np.pi)
 
 
 def _n(x):
-    """Standard normal density n(x) (the bell curve's height)."""
     return np.exp(-0.5 * x * x) / SQRT_2PI
 
 
@@ -41,7 +23,6 @@ def _d1_d2(S, K, T, r, q, sigma):
 
 
 def intrinsic(S, K, kind):
-    """What the option is worth if exercised right now."""
     return np.maximum(S - K, 0.0) if kind == "call" else np.maximum(K - S, 0.0)
 
 
@@ -92,12 +73,9 @@ def implied_vol(price, S, K, T, r, q, kind, low=1e-4, high=5.0):
 def binomial_tree(S, K, T, r, q, sigma, kind, american=True, steps=500):
     """Cox-Ross-Rubinstein binomial tree.
 
-    Split [0, T] into `steps` small periods. In each one, the price goes up by
-    u = e^(sigma·sqrt(dt)) or down by d = 1/u, with the 'risk-neutral'
-    probability p = (e^((r-q)·dt) - d) / (u - d). Start from the payoffs at
-    expiry and walk backwards: each node is worth the discounted average of its
-    two children. For an American option, also check at every node whether
-    exercising right now is worth more, and take the larger.
+    Each step the price goes up by u = e^(sigma·sqrt(dt)) or down by d = 1/u, with
+    probability p = (e^((r-q)·dt) - d) / (u - d). Start from the payoffs at expiry and walk
+    back. American: at every node, take the larger of holding and exercising now.
     """
     if T <= 0:
         return float(intrinsic(S, K, kind))
@@ -108,7 +86,7 @@ def binomial_tree(S, K, T, r, q, sigma, kind, american=True, steps=500):
     disc = np.exp(-r * dt)
 
     j = np.arange(steps + 1)
-    prices = S * u ** j * d ** (steps - j)       # all possible prices at expiry
+    prices = S * u ** j * d ** (steps - j)
     values = intrinsic(prices, K, kind)
     for step in range(steps - 1, -1, -1):
         j = np.arange(step + 1)

@@ -1,11 +1,11 @@
-# 2b. Short SPY volatility
+# Short SPY volatility
 
 Rules set 2026-11-23, before the backtest. Dropped the same day.
 
 **Idea:** options usually price in more volatility than actually happens, because investors pay
 for crash protection (Carr & Wu, 2009). Sell it and hedge the direction. The risk is a crash.
 
-    daily P&L ≈ ½ · Γ · S² · (σ²_implied − σ²_realized) · dt
+    daily P&L ≈ ½ · Γ · S² · (σ²_implied - σ²_realized) · dt
 
 ## Rules
 
@@ -48,6 +48,10 @@ Jul 2006 to Nov 2026, 221 months traded, 23 skipped by the VIX rule.
 | Sharpe | -0.23 | -0.65 | -0.14 | 0.63 |
 | Max drawdown | -19.9% | -37.7% | -20.9% | -55.2% |
 | Worst day | -2.6% | -2.6% | -3.3% | -10.9% |
+
+SPY's Sharpe is the plain one, without subtracting T-bills.
+
+![Short volatility](../results/short_volatility.png)
 
 | Before costs | Months | P&L each, on $100k |
 |---|---|---|

@@ -1,26 +1,15 @@
 """
-Book 1 live: trade the Alpaca PAPER account to this week's target weights.
+Turn this week's trend weights into orders for an Alpaca paper account.
 
-What it does, in order:
-  1. Download fresh daily prices (same source and same code as the backtest).
-  2. Compute this week's target weights with strategy.target_weights(),
-     the exact function the backtest uses, so live = backtest logic.
-  3. Read the paper account: equity and current positions.
-  4. Turn target weights into whole-share targets and list the orders needed.
-  5. DRY RUN by default: print everything and send NOTHING.
-     With --send, it asks you to type 'yes' before submitting any order.
+Uses the same target_weights() as the backtest. By default it only prints the orders.
+With --send it asks you to type 'yes' first.
 
-Execution: run it on Friday afternoon, before 3:50pm New York time.
-It then uses market-on-close (MOC) orders, which fill in the closing
-auction at the official closing price. That is exactly the price the
-backtest assumes we trade at, and the closing auction is the most
-liquid moment of the day for ETFs. After 3:50pm Alpaca no longer accepts
-MOC orders, so the script falls back to plain market orders (filled
-right away if the market is open, or at the next open if it is closed).
+Run it on Friday before 3:50pm New York time: it then uses market-on-close orders, which
+fill at the closing price the backtest assumes. Later than that, Alpaca refuses them and
+it falls back to market orders.
 
-Run from the project folder:
-    python src/rebalance.py          # dry run: shows the orders, sends nothing
-    python src/rebalance.py --send   # shows the orders, asks, then sends them
+    python src/rebalance.py          # prints the orders, sends nothing
+    python src/rebalance.py --send   # prints, asks, then sends
 """
 
 import argparse
@@ -47,36 +36,34 @@ MAX_PRICE_AGE_DAYS = 4   # refuse to trade on prices older than this (stale data
 
 
 def connect() -> TradingClient:
-    """Log in to the PAPER account with the keys stored in .env."""
     load_dotenv(ROOT / ".env")
     key, secret = os.getenv("ALPACA_API_KEY"), os.getenv("ALPACA_SECRET_KEY")
     if not key or "your_" in key:
         raise SystemExit("No keys found: paste your paper keys into the .env file first.")
-    return TradingClient(key, secret, paper=True)  # paper=True: fake money only
+    return TradingClient(key, secret, paper=True)
 
 
 def todays_targets():
-    """Fresh prices -> this week's target weights, plus the 'why' for each asset."""
-    all_prices = download_prices()           # 8 ETFs + BIL, adjusted for dividends
-    prices = all_prices[list(UNIVERSE)]      # the signal uses the 8 ETFs only, like the backtest
+    """This week's target weights from fresh prices, plus the numbers behind each one."""
+    all_prices = download_prices()
+    prices = all_prices[list(UNIVERSE)]
 
-    # Safety check: never trade on old data.
     last_date = prices.index[-1]
     age = (pd.Timestamp.today().normalize() - last_date).days
     if age > MAX_PRICE_AGE_DAYS:
         raise SystemExit(f"Latest price is from {last_date.date()} ({age} days old). "
                          "Data looks stale, stopping without trading.")
 
-    weights = target_weights(prices).iloc[-1]   # the last row = this week's targets
-    latest = all_prices.iloc[-1]                # latest price of each ETF, for share counts
+    weights = target_weights(prices).iloc[-1]
+    latest = all_prices.iloc[-1]
     if weights.isna().any() or latest.isna().any():
         raise SystemExit("A price or weight is missing for the latest day, stopping. "
                          "Try again in a few minutes.")
 
-    # Not used for trading, only printed: the two inputs behind each weight.
+    # Only printed, not used for trading.
     why = pd.DataFrame({
-        "12m return": prices.iloc[-1] / prices.iloc[-1 - LOOKBACK_DAYS] - 1,  # trend signal input
-        "Volatility": volatility(prices).iloc[-1],                            # sizing input
+        "12m return": prices.iloc[-1] / prices.iloc[-1 - LOOKBACK_DAYS] - 1,
+        "Volatility": volatility(prices).iloc[-1],
     })
     return weights, latest, why, last_date
 
@@ -86,8 +73,7 @@ def plan_orders(weights, prices, equity, positions) -> pd.DataFrame:
     rows = []
     for ticker, weight in weights.items():
         price = float(prices[ticker])
-        # Round DOWN to whole shares: we can never spend more than the account
-        # is worth, so no leverage sneaks in (the account allows 4x margin).
+        # Round down, so it never spends more than the account is worth.
         target = math.floor(weight * equity / price)
         now = positions.get(ticker, 0.0)
         rows.append({"Ticker": ticker, "Weight": weight, "Price": price,
@@ -106,7 +92,7 @@ def pick_order_type(clock):
 
 
 def print_report(plan, why, equity, as_of, order_label):
-    print(f"\nBook 1 rebalance | prices as of {as_of.date()} | "
+    print(f"\nTrend following | prices as of {as_of.date()} | "
           f"PAPER equity ${equity:,.2f}\n")
     print(f"{'Ticker':<6} {'12m ret':>8} {'Vol':>6} {'Trend':>6} {'Weight':>7} "
           f"{'Price':>9} {'Now':>6} {'Target':>7}   Order")
@@ -154,7 +140,7 @@ def send_orders(client, plan, time_in_force):
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Rebalance Book 1 on the Alpaca paper account.")
+    parser = argparse.ArgumentParser(description="Trend following orders for an Alpaca paper account.")
     parser.add_argument("--send", action="store_true",
                         help="submit the orders (you will be asked to confirm first)")
     args = parser.parse_args()
@@ -170,10 +156,9 @@ def main() -> None:
     time_in_force, order_label = pick_order_type(clock)
     print_report(plan, why, equity, as_of, order_label)
 
-    # Positions this book doesn't own: report them, never touch them.
     others = [s for s in positions if s not in plan.index]
     if others:
-        print(f"\nNote: the account also holds {', '.join(others)}. Book 1 leaves those alone.")
+        print(f"\nNote: the account also holds {', '.join(others)}. Left alone.")
     if datetime.now().weekday() != REBALANCE_DAY:
         print("\nNote: today is not Friday. The strategy rebalances on Fridays; "
               "trading on other days won't match the backtest.")

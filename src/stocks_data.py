@@ -1,16 +1,11 @@
 """
-Book 4, step 1: the data.
+US stocks: download Ken French's free portfolios and check them.
 
-Downloads Ken French's free academic portfolios. Each one is a big basket of large US
-stocks, sorted by one score. For each score we need two baskets:
-  - long:  the 30% of stocks with the best score
-  - short: the 30% with the worst score
+Each one is a basket of large US stocks sorted by one score. We need the best 30% and the
+worst 30%. They come from CRSP, which keeps companies that went bust, so there's no
+survivorship bias.
 
-Why these files? They are built from CRSP, which keeps companies that went bust. If we
-used today's list of big companies instead, we would only be testing on survivors.
-
-Run from the project folder:   python src/book4_data.py
-(It prints checks on the data. It does NOT show how the strategy did.)
+Run from the project folder:   python src/stocks_data.py
 """
 
 import io
@@ -22,7 +17,7 @@ import pandas as pd
 import requests
 
 ROOT = Path(__file__).resolve().parent.parent
-BOOK4_FILE = ROOT / "data" / "book4_portfolios.csv"
+STOCKS_FILE = ROOT / "data" / "stocks_portfolios.csv"
 SITE = "https://mba.tuck.dartmouth.edu/pages/faculty/ken.french/ftp/"
 
 # score: (file, column we buy, column we short)
@@ -45,11 +40,10 @@ def fetch(name: str) -> str:
 
 
 def read_table(text: str, title: str = "") -> pd.DataFrame:
-    """Read ONE table out of a file that contains several.
+    """Read one table out of a file that stacks several.
 
-    Each file stacks many tables (monthly, yearly, number of firms...). We find the title,
-    take the column names from the next line that starts with a comma, then read rows for as
-    long as they start with a month like 200604. The first other line ends the table.
+    Find the title, take the column names from the next line that starts with a comma, then
+    read rows for as long as they start with a month like 200604.
     """
     lines = text.splitlines()
     start = 0
@@ -99,8 +93,7 @@ def check_complete(data: pd.DataFrame) -> None:
 
 
 def load() -> pd.DataFrame:
-    """What the backtest uses."""
-    data = pd.read_csv(BOOK4_FILE, index_col=0)
+    data = pd.read_csv(STOCKS_FILE, index_col=0)
     data.index = pd.PeriodIndex(data.index, freq="M")
     check_complete(data)
     return data
@@ -112,10 +105,10 @@ def main() -> None:
     factors = read_table(fetch(FACTORS_FILE))
     data = build(tables, factors)
     check_complete(data)
-    BOOK4_FILE.parent.mkdir(exist_ok=True)
-    data.to_csv(BOOK4_FILE)
+    STOCKS_FILE.parent.mkdir(exist_ok=True)
+    data.to_csv(STOCKS_FILE)
 
-    print("\n=== Book 4 data quality report ===")
+    print("\n=== US stocks data quality report ===")
     print(f"Months: {len(data)}, {data.index[0]} to {data.index[-1]}, none missing")
     gap = check_value_factor(tables[PORTFOLIOS["value"][0]], factors)
     if gap > 0.0002:

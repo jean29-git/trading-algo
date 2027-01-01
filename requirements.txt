@@ -1,9 +1,10 @@
-pandas
+pandas>=2.2
 numpy
-yfinance
-matplotlib
-python-dotenv
-alpaca-py
 scipy
+matplotlib
+requests
+yfinance
+alpaca-py
+python-dotenv
 openpyxl
 xlrd

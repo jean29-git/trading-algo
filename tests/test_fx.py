@@ -1,7 +1,7 @@
 """
-Hand-checkable tests for Book 3 (FX scorecard), on made-up data only.
+Tests for FX, on made-up data where the answer is known.
 
-Run from the project folder:   python tests/test_book3.py
+Run from the project folder:   python tests/test_fx.py
 """
 
 import sys
@@ -11,10 +11,10 @@ import numpy as np
 import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
-from book3_backtest import metrics, run, sharpe, side_weights, verdict  # noqa: E402
-from book3_data import align_policy, align_yields, check_complete, dollars_per_unit  # noqa: E402
-from book3_strategy import choose, fair_value, momentum, scorecard, volatility, yield_gap, zscore  # noqa: E402
-from config import BOOK3_CURRENCIES as CCYS                            # noqa: E402
+from fx_backtest import metrics, run, sharpe, side_weights, verdict  # noqa: E402
+from fx_data import align_policy, align_yields, check_complete, dollars_per_unit  # noqa: E402
+from fx_strategy import choose, fair_value, momentum, scorecard, volatility, yield_gap, zscore  # noqa: E402
+from config import FX_CURRENCIES as CCYS                            # noqa: E402
 
 
 def days(n, start="2010-01-04"):

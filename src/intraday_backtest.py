@@ -1,43 +1,34 @@
 """
-Book 2: the backtest engine (intraday mean reversion).
+Intraday mean reversion: the backtest.
 
-Walks through every 15-minute bar in time order, like a trader watching
-the screen. At each bar, in this order:
+At each 15-minute bar, in this order:
+  1. Fill: orders decided at the previous close fill at this bar's open.
+  2. Exit: check the stop and the target.
+       - opens beyond one of them: exit at the open
+       - both inside one bar: count the stop, since the bar can't say which came first
+       - last bar of the day: sell everything at its open
+  3. Signal: at the close, look for new dips. If capital is short, the deepest goes first.
 
-  1. FILL: buy orders decided at the previous bar's close fill at this
-     bar's OPEN (never at the close that triggered them: no look-ahead).
-  2. EXIT: for each open position, check the stop and the target during
-     this bar, like resting orders sitting at the broker:
-       - opens beyond the stop or target -> exit at the open (a gap fills worse)
-       - both stop and target inside one bar -> assume the STOP came first
-         (15-min bars can't say which came first, so take the worse case)
-       - on the day's last bar (15:45), sell everything at its open
-  3. SIGNAL: at this bar's close, look for new dips. If more ETFs signal
-     than capital allows, fill the deepest dip first.
-
-Costs are charged per side on every trade. Results are shown before costs,
-after costs (2bp/side), and in a stress test (4bp/side).
-
-Run from the project folder:   python src/book2_backtest.py
+Run from the project folder:   python src/intraday_backtest.py
 """
 
 from pathlib import Path
 
 import matplotlib
-matplotlib.use("Agg")  # save charts to files, don't open windows
+matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 
 from backtest import metrics
-from book2_strategy import indicators, load_bars, trading_day
-from config import BOOK2_BAR_MINUTES, BOOK2_COST_BPS, BOOK2_REGIME_DAYS, BOOK2_STOP_SIGMA
+from intraday_strategy import indicators, load_bars, trading_day
+from config import INTRADAY_BAR_MINUTES, INTRADAY_COST_BPS, INTRADAY_REGIME_DAYS, INTRADAY_STOP_SIGMA
 
 ROOT = Path(__file__).resolve().parent.parent
-BARS_FILE = ROOT / "data" / "book2_bars_15min.csv"
-TRADES_FILE = ROOT / "data" / "book2_trades.csv"
+BARS_FILE = ROOT / "data" / "intraday_bars.csv"
+TRADES_FILE = ROOT / "data" / "intraday_trades.csv"
 RESULTS_DIR = ROOT / "results"
-MIN_ORDER = 0.01  # don't bother with orders smaller than 1% of the book
+MIN_ORDER = 0.01  # skip orders smaller than 1% of capital
 
 
 def simulate(bars: dict, ind: dict):
@@ -53,17 +44,17 @@ def simulate(bars: dict, ind: dict):
     trades, invested = [], np.zeros(len(times))
 
     for t in range(len(times)):
-        # 1) FILL last bar's buy orders at this bar's open.
+        # 1) Fill
         for j, weight, sd in pending:
             if np.isnan(O[t, j]):
                 continue  # no trading in this ETF during this bar: order cancelled
             price = O[t, j]
             positions[j] = {"t": t, "price": price, "weight": weight,
-                            "stop": price - BOOK2_STOP_SIGMA * sd}  # stop frozen at entry
+                            "stop": price - INTRADAY_STOP_SIGMA * sd}  # stop frozen at entry
         pending = []
         invested[t] = sum(p["weight"] for p in positions.values())
 
-        # 2) EXIT: stops, targets, and the end-of-day close-out.
+        # 2) Exit
         last_bar = pos[t] == n[t] - 1
         for j in list(positions):
             p = positions[j]
@@ -86,10 +77,10 @@ def simulate(bars: dict, ind: dict):
                 trades.append({"ticker": tickers[j], "entry_time": times[p["t"]],
                                 "exit_time": times[t], "entry": p["price"], "exit": exit_price,
                                 "weight": p["weight"], "reason": reason,
-                                "minutes": (t - p["t"] + (reason != "end of day")) * BOOK2_BAR_MINUTES})
+                                "minutes": (t - p["t"] + (reason != "end of day")) * INTRADAY_BAR_MINUTES})
                 del positions[j]
 
-        # 3) SIGNAL: new dips at this bar's close, deepest first.
+        # 3) Signal
         if last_bar:
             continue
         candidates = [j for j in np.flatnonzero(ENTRY[t]) if j not in positions]
@@ -108,11 +99,7 @@ def simulate(bars: dict, ind: dict):
 
 
 def daily_results(trades: pd.DataFrame, invested: pd.Series, days, cost_bps: float) -> pd.DataFrame:
-    """Turn trades into one row per day: return after costs, turnover, cost, % invested.
-
-    Book 2 is always flat at night, so each day's P&L is just the sum of
-    that day's trades, each weighted by its share of the book.
-    """
+    """One row per day. It's flat every night, so a day's P&L is the sum of its trades."""
     day = trading_day(pd.DatetimeIndex(trades["exit_time"]))
     gross = (trades["weight"] * trades["return"]).groupby(day).sum().reindex(days, fill_value=0.0)
     turnover = (2 * trades["weight"]).groupby(day).sum().reindex(days, fill_value=0.0)  # buy + sell
@@ -125,7 +112,6 @@ def daily_results(trades: pd.DataFrame, invested: pd.Series, days, cost_bps: flo
 
 
 def trade_stats(trades: pd.DataFrame, n_days: int, cost_bps: float) -> pd.Series:
-    """How often, how good, how it exits."""
     round_trip = 2 * cost_bps / 10_000
     net = trades["return"] - round_trip
     wins, losses = net[net > 0], net[net <= 0]
@@ -146,7 +132,6 @@ def trade_stats(trades: pd.DataFrame, n_days: int, cost_bps: float) -> pd.Series
 
 
 def by_year(result: pd.DataFrame, trades: pd.DataFrame) -> pd.DataFrame:
-    """Is the edge steady, or did it all come from one year?"""
     r = result["return"]
     year = r.index.year
     trade_year = trading_day(pd.DatetimeIndex(trades["exit_time"])).year
@@ -158,7 +143,6 @@ def by_year(result: pd.DataFrame, trades: pd.DataFrame) -> pd.DataFrame:
 
 
 def by_etf(trades: pd.DataFrame, cost_bps: float) -> pd.DataFrame:
-    """Which ETFs carry the strategy, and which ones cost us money?"""
     net = trades["return"] - 2 * cost_bps / 10_000
     g = trades.assign(net=net, pnl=net * trades["weight"]).groupby("ticker")
     return pd.DataFrame({
@@ -175,7 +159,7 @@ def main() -> None:
 
     # Start once the 200-day regime filter has a full history for every ETF.
     all_days = trading_day(bars["close"].index).unique()
-    days = all_days[BOOK2_REGIME_DAYS + 1:]
+    days = all_days[INTRADAY_REGIME_DAYS + 1:]
     start = days[0]
 
     print("Running the backtest (official rules, with the 200-day filter)...")
@@ -185,27 +169,27 @@ def main() -> None:
     trades_nf, invested_nf = simulate(bars, indicators(bars, use_regime=False))
     trades_nf = trades_nf[trading_day(pd.DatetimeIndex(trades_nf["exit_time"])) >= start]
 
-    stress_bps = 2 * BOOK2_COST_BPS
+    stress_bps = 2 * INTRADAY_COST_BPS
     results = {
         "Before costs": daily_results(trades, invested, days, 0),
-        f"After costs ({BOOK2_COST_BPS}bp)": daily_results(trades, invested, days, BOOK2_COST_BPS),
+        f"After costs ({INTRADAY_COST_BPS}bp)": daily_results(trades, invested, days, INTRADAY_COST_BPS),
         f"Stress ({stress_bps}bp)": daily_results(trades, invested, days, stress_bps),
-        "No filter, diagnostic": daily_results(trades_nf, invested_nf, days, BOOK2_COST_BPS),
+        "No filter, diagnostic": daily_results(trades_nf, invested_nf, days, INTRADAY_COST_BPS),
     }
-    official = results[f"After costs ({BOOK2_COST_BPS}bp)"]
+    official = results[f"After costs ({INTRADAY_COST_BPS}bp)"]
 
-    print(f"\nBook 2 backtest {start.date()} to {days[-1].date()} ({len(days):,} trading days)\n")
+    print(f"\nIntraday mean reversion, {start.date()} to {days[-1].date()} ({len(days):,} trading days)\n")
     table = pd.DataFrame({name: metrics(res) for name, res in results.items()})
     print(table.rename(index={"Avg in risky assets": "Avg % of book invested"}).to_string())
 
-    print(f"\n--- Trades (official rules, {BOOK2_COST_BPS}bp per side) ---")
-    print(trade_stats(trades, len(days), BOOK2_COST_BPS).to_string())
+    print(f"\n--- Trades (official rules, {INTRADAY_COST_BPS}bp per side) ---")
+    print(trade_stats(trades, len(days), INTRADAY_COST_BPS).to_string())
     print("\n--- By ETF ---")
-    print(by_etf(trades, BOOK2_COST_BPS).to_string())
+    print(by_etf(trades, INTRADAY_COST_BPS).to_string())
     print("\n--- By year (after costs) ---")
     print(by_year(official, trades).to_string())
 
-    # The pass/fail bar written in docs/book2_design.md before any result.
+    # The pass bar from docs/intraday.md, set before any result.
     r_off, r_stress = official["return"], results[f"Stress ({stress_bps}bp)"]["return"]
     sharpe = r_off.mean() / r_off.std() * np.sqrt(252)
     stress_sharpe = r_stress.mean() / r_stress.std() * np.sqrt(252)
@@ -220,11 +204,11 @@ def main() -> None:
     for name, res in results.items():
         ax.plot(res.index, res["equity"], label=name, ls="--" if "diagnostic" in name else "-")
     ax.axhline(1, color="grey", lw=0.8)
-    ax.set_title("Book 2 (intraday mean reversion): growth of $1")
+    ax.set_title("Intraday mean reversion: growth of $1")
     ax.legend()
     ax.grid(alpha=0.3)
     fig.tight_layout()
-    chart = RESULTS_DIR / "book2_equity_curve.png"
+    chart = RESULTS_DIR / "intraday.png"
     fig.savefig(chart, dpi=150)
     print(f"\nTrades saved to {TRADES_FILE}\nChart saved to {chart}")
 

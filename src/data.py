@@ -1,9 +1,5 @@
 """
-Stage 1: data pipeline.
-
-Downloads daily prices for every ETF in the universe, then runs quality
-checks before anything else touches the data. Bad data is the most
-common silent killer of backtests, so we look before we trust.
+Download daily ETF prices for the trend strategy and check them.
 
 Run from the project folder:   python src/data.py
 """
@@ -20,21 +16,16 @@ PRICES_FILE = DATA_DIR / "prices.csv"
 
 
 def download_prices() -> pd.DataFrame:
-    """Download adjusted close prices: one column per ticker, one row per day.
-
-    'Adjusted' means dividends and splits are folded into the price.
-    That matters a lot here: TLT pays a monthly coupon. Using raw prices
-    would understate bond returns and make the backtest wrong.
-    """
+    """Adjusted closes, so dividends count. Raw prices would understate bond ETFs like TLT,
+    which pay every month."""
     tickers = list(UNIVERSE) + [CASH_TICKER]
     raw = yf.download(tickers, start="2000-01-01", auto_adjust=True, progress=False)
-    prices = raw["Close"][tickers]  # keep our column order
+    prices = raw["Close"][tickers]
     prices.index = pd.to_datetime(prices.index).tz_localize(None)
     return prices
 
 
 def quality_report(prices: pd.DataFrame) -> None:
-    """Print the checks a trader would want before trusting the numbers."""
     print("\n=== Data quality report ===")
     print(f"Date range: {prices.index[0].date()} to {prices.index[-1].date()}"
           f"  ({len(prices):,} trading days)\n")
@@ -44,13 +35,12 @@ def quality_report(prices: pd.DataFrame) -> None:
     for t in prices.columns:
         col = prices[t]
         first = col.first_valid_index()
-        # Gaps after the ETF existed = days with no price (a data problem).
+        # Only count gaps after the ETF existed.
         missing = col.loc[first:].isna().sum()
         r = returns[t].dropna()
         print(f"{t:<6} {str(first.date()):<12} {missing:>8} {r.min():>9.1%} {r.max():>9.1%}")
 
-    # Daily moves above 15% on diversified ETFs usually mean a bad print,
-    # not a real move, so flag them for a manual look.
+    # A 15% daily move in a diversified ETF is usually a bad print.
     big = returns[returns.abs() > 0.15].stack()
     if big.empty:
         print("\nNo suspicious daily moves (>15%).")

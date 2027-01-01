@@ -1,23 +1,10 @@
 """
-Monte Carlo check of the straddle hedging simulator.
+Does the hedging simulator match theory?
 
-We simulate 50,000 fake months of SPY where WE choose the realized
-volatility, then sell a 1-month at-the-money straddle at 20% implied vol
-and delta-hedge it once a day. Theory says what should happen:
-
-  - market realizes 20% (= what we sold): average P&L about zero
-  - market realizes 15% (calmer than priced): we earn about
-        V(20%) - V(15%), the price gap between the two vols
-  - market realizes 25% (wilder than priced): we lose about the same
-
-If the simulator doesn't reproduce these, it has a bug, and nothing it
-says about real data can be trusted.
-
-It also measures the NOISE from hedging only once a day, which tells us
-how many months of history we need before a result means anything.
-
-Kept clean on purpose: zero rates, no dividends, no costs, so the only
-thing driving P&L is implied vs. realized volatility.
+Simulates 50,000 months of SPY with a realized vol we choose, sells a 1-month straddle at
+20 vol and hedges it once a day. The average P&L should be V(20%) - V(realized vol).
+No rates, dividends or costs, so nothing else drives it. It also measures how much noise
+hedging once a day leaves.
 
 Run from the project folder:   python src/check_monte_carlo.py
 """
@@ -56,16 +43,13 @@ def main() -> None:
         print(f"{label:<34} {pnl.mean():>+8.2f} {theory:>+8.2f} {pnl.std() / np.sqrt(len(pnl)):>10.3f} "
               f"{pnl.std():>8.2f} {(pnl > 0).mean():>6.0%}")
 
-    # How noisy is a realistic premium? Sell at 18%, market realizes 15%
-    # (a 3-vol-point gap, roughly the typical size of the premium).
+    # A 3-point gap is roughly the real size of the premium.
     pnl, theory = scenario(0.15, sold_at=0.18, seed=2)
     months_needed = (2 * pnl.std() / pnl.mean()) ** 2
     print(f"\nRealistic case: sold at 18%, realized 15% -> avg {pnl.mean():+.2f}, "
           f"std {pnl.std():.2f} per month (theory {theory:+.2f})")
     print(f"Months needed before that edge is 2 standard errors from zero: about {months_needed:.0f}")
-    print("Caveat: that is in a Black-Scholes world (constant vol, no crashes). Real months are far\n"
-          "noisier (vol spikes, crash days), so real data needs many more months. The real backtest\n"
-          "and the fat-tailed stress tests will show how many.")
+    print("That's with constant vol and no crashes. Real months are noisier, so it takes more.")
 
 
 if __name__ == "__main__":

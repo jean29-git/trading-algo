@@ -1,22 +1,12 @@
 """
-How wrong is Black-Scholes for the SPY options we trade?
+How wrong is Black-Scholes for SPY options?
 
-SPY options are AMERICAN (exercisable any day); Black-Scholes prices
-EUROPEAN options (exercise at expiry only). This script prices our
-actual position, a short at-the-money straddle, both ways and reports
-the gap ("early-exercise premium"):
+SPY options can be exercised any day. Black-Scholes assumes expiry only. This prices the
+same straddle both ways, at entry and after SPY has moved.
 
-  - at entry (about 30 days to expiry, strike = spot)
-  - later in the month, after SPY has moved (one leg now in the money)
-  - across calm (12%), normal (18%) and stressed (35%) volatility
-
-Rates are set at 5%, near the top of the backtest period: higher rates
-make early exercise of puts MORE valuable, so this is the unfavourable case.
-
-Limitation: dividends are modelled as a continuous yield. Real SPY pays
-quarterly, and calls can be worth exercising the day before an
-ex-dividend date. That case is handled by a live trading rule (buy back
-in-the-money calls before ex-dividend), not by the pricing model.
+Rates are at 5%, which makes early exercise of puts worth more, so this is the bad case.
+Dividends are a continuous yield here. Real SPY pays quarterly, so calls just before an
+ex-dividend date aren't covered.
 
 Run from the project folder:   python src/check_early_exercise.py
 """

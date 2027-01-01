@@ -1,26 +1,13 @@
 """
-Reality check: how do REAL SPY option prices compare with the VIX?
+How do real SPY option prices compare with the VIX?
 
-The backtest has to price options from the VIX, because free historical
-option prices only start in February 2024. But the VIX is not exactly the
-implied vol of the at-the-money SPY straddle we sell: it is built from a
-whole strip of SPX options, including expensive out-of-the-money puts
-(the "skew"), so it usually sits a bit higher. Selling "at the VIX" would
-flatter the backtest.
+Free option prices only start in February 2024, so the backtest prices options from the VIX.
+But the VIX includes expensive out-of-the-money puts, so it sits above the at-the-money vol
+we would really sell. For every day since February 2024, this takes the monthly straddle
+closest to 30 days out, finds the implied vol that matches its real price, and compares it
+with the VIX. The median ratio (0.837) is the one the backtest uses.
 
-So, for every trading day since February 2024:
-  1. take the monthly SPY expiry closest to 30 days out, and the strike
-     nearest SPY's close (the straddle we would actually sell)
-  2. get the real closing prices of that call and put from Alpaca
-  3. find the implied vol that makes our AMERICAN pricer (binomial tree)
-     match the real straddle price
-  4. compare with the VIX that day: gap = VIX - real implied vol
-
-The median gap becomes the haircut h in the backtest (VIX - h), fixed
-BEFORE the strategy backtest runs (docs/book2_attempt2_vol_premium.md).
-
-Also takes a snapshot of today's real bid-ask spreads on at-the-money
-options (Alpaca has no historical option quotes).
+It also prints today's bid-ask spreads. Alpaca has no history for those.
 
 Run from the project folder:   python src/check_real_options.py
 """
@@ -39,6 +26,7 @@ from alpaca.data.timeframe import TimeFrame
 from dotenv import load_dotenv
 from scipy.optimize import brentq
 
+from config import VOL_OPTION_HALF_SPREAD, VOL_OPTION_HALF_SPREAD_STRESS
 from option_pricing import binomial_tree
 from vol_engine import monthly_expiries
 
@@ -46,7 +34,7 @@ ROOT = Path(__file__).resolve().parent.parent
 VOL_DATA_FILE = ROOT / "data" / "vol_data.csv"
 OUT_FILE = ROOT / "data" / "real_vs_vix.csv"
 FIRST_DAY = "2024-02-01"     # Alpaca's option history starts in February 2024
-TREE_STEPS = 200             # enough for cent-level accuracy, fast enough for ~700 days
+TREE_STEPS = 200             # accurate to about a cent
 MIN_TRADES = 20              # skip days where either leg barely traded (stale price)
 
 
@@ -56,7 +44,6 @@ def occ_symbol(expiry, strike, kind) -> str:
 
 
 def american_straddle_iv(price, S, K, T, r, q):
-    """Implied vol that makes the American tree's straddle value equal the real price."""
     f = lambda v: (binomial_tree(S, K, T, r, q, v, "call", True, TREE_STEPS)  # noqa: E731
                    + binomial_tree(S, K, T, r, q, v, "put", True, TREE_STEPS) - price)
     try:
@@ -67,7 +54,7 @@ def american_straddle_iv(price, S, K, T, r, q):
 
 def main() -> None:
     load_dotenv(ROOT / ".env")
-    client = OptionHistoricalDataClient(os.getenv("ALPACA_BOOK2_API_KEY"), os.getenv("ALPACA_BOOK2_SECRET_KEY"))
+    client = OptionHistoricalDataClient(os.getenv("ALPACA_API_KEY"), os.getenv("ALPACA_SECRET_KEY"))
     data = pd.read_csv(VOL_DATA_FILE, index_col=0, parse_dates=True)
     days = data.loc[FIRST_DAY:].index
     expiries = monthly_expiries(data.index[data.index >= "2024-01-01"], days[-1] + timedelta(days=70))
@@ -130,8 +117,8 @@ def main() -> None:
 
     # 4) Today's real bid-ask spreads on near-the-money options, next two monthly expiries.
     print("\nToday's real bid-ask spreads, strikes within $5 of SPY, next two monthly expiries:")
-    # Centre on SPY's LIVE price (not yesterday's close: SPY can move a lot in a day).
-    stocks = StockHistoricalDataClient(os.getenv("ALPACA_BOOK2_API_KEY"), os.getenv("ALPACA_BOOK2_SECRET_KEY"))
+    # Centre on SPY's live price, not yesterday's close.
+    stocks = StockHistoricalDataClient(os.getenv("ALPACA_API_KEY"), os.getenv("ALPACA_SECRET_KEY"))
     spot = stocks.get_stock_latest_trade(StockLatestTradeRequest(symbol_or_symbols="SPY", feed=DataFeed.IEX))["SPY"].price
     print(f"  SPY live price: ${spot:.2f}")
     upcoming = [e for e in expiries if e.date() > date.today()][:2]
@@ -147,7 +134,7 @@ def main() -> None:
     if halves:
         h = pd.Series(halves)
         print(f"  {len(h)} contracts: half-spread median ${h.median():.3f}, max ${h.max():.3f} "
-              f"(we assume $0.05, stress test $0.10)")
+              f"(the backtest uses ${VOL_OPTION_HALF_SPREAD}, stress test ${VOL_OPTION_HALF_SPREAD_STRESS})")
     print(f"\nSaved day-by-day comparison to {OUT_FILE}")
 
 

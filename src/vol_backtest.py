@@ -1,22 +1,14 @@
 """
-Book 2, attempt #2: backtest of the volatility risk premium strategy.
+Short volatility: the backtest. Rules: docs/short_volatility.md
 
-Rules (docs/book2_attempt2_vol_premium.md, all fixed before this ran):
-  - The day after each monthly expiry, at the close: if VIX < VIX3M, sell
-    the at-the-money SPY straddle expiring at the next monthly expiry.
-    Trade price: American binomial tree at implied vol = VIX x 0.837,
-    minus the half-spread on each leg.
-  - Size: so that a crash (SPY -20% instantly, vol x3) loses <= 15% of the book.
-  - Every close: delta-hedge with SPY shares (Black-Scholes delta).
-  - Every close: if VIX >= VIX3M, buy the straddle back (American price +
-    half-spread), unwind the hedge, stay flat until the next monthly entry.
-  - Expiry: settle at intrinsic value (half-spread paid on the in-the-money leg).
+  - The day after each monthly expiry, if VIX < VIX3M, sell the at-the-money SPY straddle
+    for the next monthly expiry, at implied vol = VIX x 0.837, minus the half-spread.
+  - Size it so a crash (SPY -20%, vol x3) loses at most 15%.
+  - Every close, hedge the delta with SPY shares.
+  - If VIX >= VIX3M at the close, buy it back and wait for the next month.
 
-Accounting, each day (in dollars, book starts at $100,000):
-  option P&L = -(number of straddles) x (change in the straddle's value)
-  hedge P&L  = shares x (change in SPY) + shares x dividend paid that day
-  costs      = option half-spreads + 1bp on hedge share trades
-No interest is credited on cash (conservative, see the design doc).
+Real SPY options are American, so trades are priced with the binomial tree. Daily marks use
+Black-Scholes, which is much faster. Cash earns no interest here.
 
 Run from the project folder:   python src/vol_backtest.py
 """
@@ -42,11 +34,10 @@ START_EQUITY = 100_000.0
 
 
 def crash_size(equity, S, K, T, r, q, sigma, premium):
-    """Number of straddles (each on 1 share) so the crash scenario costs <= 15% of the book.
+    """Number of straddles (each on 1 share) so the crash scenario loses at most 15%.
 
-    Crash: SPY -20% instantly, implied vol x3 (capped). Loss per straddle =
-    rise in the straddle's value + loss on the hedge shares we hold.
-    Also capped so option notional never exceeds the book (no leverage).
+    Loss per straddle = rise in its value + loss on the hedge shares. Notional is also
+    capped at 100% of capital.
     """
     S_crash = S * (1 + VOL_CRASH_MOVE)
     vol_crash = min(sigma * VOL_CRASH_VOL_MULT, VOL_CRASH_VOL_CAP)
@@ -57,7 +48,7 @@ def crash_size(equity, S, K, T, r, q, sigma, premium):
 
 
 def run(data: pd.DataFrame, half_spread: float, use_filter: bool = True):
-    """Simulate the book day by day. Returns (daily results, list of monthly cycles)."""
+    """Returns (daily results, list of monthly cycles)."""
     days = data.index
     expiries = [e for e in monthly_expiries(days, days[-1]) if e <= days[-1]]
     entry_days = {days[days > e][0]: e for e in expiries[:-1] if (days > e).any()}
@@ -157,22 +148,21 @@ def main() -> None:
     results = {"Vol premium (official)": official, f"Stress spreads (${VOL_OPTION_HALF_SPREAD_STRESS})": stress,
                "No VIX filter (diagnostic)": no_filter, "SPY buy & hold": spy}
     start, end = official.index[0], official.index[-1]
-    print(f"\nBook 2, attempt #2: {start.date()} to {end.date()}, "
+    print(f"\nShort SPY volatility, {start.date()} to {end.date()}, "
           f"costs ${VOL_OPTION_HALF_SPREAD}/option/side + {VOL_HEDGE_COST_BPS}bp hedge\n")
     table = pd.DataFrame({name: metrics(res) for name, res in results.items()})
     extra = pd.DataFrame({name: {"Worst day": f"{res['return'].min():.1%}",
-                                 "Worst month": f"{((1 + res['return']).resample('M').prod() - 1).min():.1%}"}
+                                 "Worst month": f"{((1 + res['return']).resample('ME').prod() - 1).min():.1%}"}
                           for name, res in results.items()})
     table = pd.concat([table, extra]).rename(index={"Avg in risky assets": "Avg notional (% of book)"})
     print(table.drop(index=["Turnover / year"]).to_string())
 
-    # Where did the money come from?
     print("\n--- P&L attribution (official, $ on a $100k start) ---")
     print(f"  Options (premium in, payouts/buy-backs out): ${official['option_pnl'].sum():>+12,.0f}")
     print(f"  Delta hedge (SPY shares + dividends):        ${official['hedge_pnl'].sum():>+12,.0f}")
     print(f"  Costs (option spreads + hedge trading):      ${-official['cost_usd'].sum():>+12,.0f}")
 
-    # Monthly cycles: implied vol sold vs. volatility that actually happened.
+    # Implied vol sold against the volatility that actually happened.
     traded = cycles[cycles["how"].isin(["expiry", "VIX filter"])].copy()
     total = data["spy"] + data["dividend"].cumsum()  # rough total-return path for realized vol
     traded["realized"] = [realized_vol(total, a, b) for a, b in zip(traded["entry"], traded["exit"])]
@@ -193,7 +183,7 @@ def main() -> None:
     })
     print(by_year.to_string())
 
-    # The pass/fail bar, written down before this ran.
+    # The pass bar from docs/short_volatility.md, set before this ran.
     sharpe = r.mean() / r.std() * np.sqrt(252)
     rs = stress["return"]
     stress_sharpe = rs.mean() / rs.std() * np.sqrt(252)
@@ -208,11 +198,11 @@ def main() -> None:
     for name, res in results.items():
         ax.plot(res.index, res["equity"], label=name, ls="--" if "diagnostic" in name else "-")
     ax.set_yscale("log")
-    ax.set_title("Book 2 attempt #2 (short delta-hedged SPY straddle): growth of $1, log scale")
+    ax.set_title("Short SPY volatility: growth of $1, log scale")
     ax.legend()
     ax.grid(alpha=0.3)
     fig.tight_layout()
-    chart = RESULTS_DIR / "book2_vol_equity_curve.png"
+    chart = RESULTS_DIR / "short_volatility.png"
     fig.savefig(chart, dpi=150)
     print(f"\nChart saved to {chart}")
 

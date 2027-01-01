@@ -1,8 +1,5 @@
 """
-Tests for the straddle hedging simulator, against option theory.
-
-Each test simulates thousands of fake months of SPY with a volatility we
-choose, so the right answer is known in advance.
+Tests for the hedging simulator: simulated months with a vol we choose, against theory.
 
 Run from the project folder:   python tests/test_vol_engine.py
 """

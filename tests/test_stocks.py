@@ -1,6 +1,7 @@
 """
-Tests for Book 4 on made-up data, where we know the right answer by hand.
-Run from the project folder:   python tests/test_book4.py
+Tests for long/short US stocks, on made-up data where the answer is known.
+
+Run from the project folder:   python tests/test_stocks.py
 """
 
 import sys
@@ -10,8 +11,8 @@ import numpy as np
 import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
-import book4_backtest as b
-import book4_data as d
+import stocks_backtest as b
+import stocks_data as d
 import config
 
 SCORES = ["value", "momentum", "profitability"]
@@ -42,13 +43,13 @@ def fails(function, *args):
 # --- The rules are the ones we committed ------------------------------------
 
 def test_settings_match_the_rules():
-    assert config.BOOK4_SCORES == SCORES
-    assert (config.BOOK4_START, config.BOOK4_SPLIT, config.BOOK4_END) == ("2006-04", "2016-08", "2026-10")
-    assert config.BOOK4_MIN_SHARPE == 0.5
-    assert config.BOOK4_SIDE_WEIGHT == 0.5
-    assert config.BOOK4_TURNOVER == {"value": 0.05, "momentum": 0.40, "profitability": 0.05}
-    assert (config.BOOK4_COST_BPS, config.BOOK4_BORROW) == (10, 0.005)
-    assert (config.BOOK4_COST_BPS_STRESS, config.BOOK4_BORROW_STRESS) == (20, 0.010)
+    assert config.STOCKS_SCORES == SCORES
+    assert (config.STOCKS_START, config.STOCKS_SPLIT, config.STOCKS_END) == ("2006-04", "2016-08", "2026-10")
+    assert config.STOCKS_MIN_SHARPE == 0.5
+    assert config.STOCKS_SIDE_WEIGHT == 0.5
+    assert config.STOCKS_TURNOVER == {"value": 0.05, "momentum": 0.40, "profitability": 0.05}
+    assert (config.STOCKS_COST_BPS, config.STOCKS_BORROW) == (10, 0.005)
+    assert (config.STOCKS_COST_BPS_STRESS, config.STOCKS_BORROW_STRESS) == (20, 0.010)
 
 
 def test_we_buy_the_best_and_short_the_worst():

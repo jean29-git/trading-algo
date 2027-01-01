@@ -1,18 +1,14 @@
 """
-Book 3 (FX scorecard), stage 2: the signals.
+FX: one score per currency per day, and which ones to be long and short. Rules: docs/fx.md
 
-Turns prices and yields into one score per currency per day, then decides which
-currencies to be long and short. Rules: docs/book3_fx_scorecard.md.
-
-Every row of every table here is labelled with the day of its PRICE. The backtest
-trades on the NEXT day, so nothing here is ever used on the day it is computed.
+Every row is labelled with the day of its price. The backtest trades the next day.
 """
 
 import numpy as np
 import pandas as pd
 
-from config import (BOOK3_CURRENCIES, BOOK3_FAIR_VALUE_DAYS, BOOK3_FAIR_VALUE_MIN_DAYS,
-                    BOOK3_MOMENTUM_DAYS, BOOK3_PER_SIDE, BOOK3_VOL_DAYS, BOOK3_YIELD_LAG_DAYS)
+from config import (FX_CURRENCIES, FX_FAIR_VALUE_DAYS, FX_FAIR_VALUE_MIN_DAYS,
+                    FX_MOMENTUM_DAYS, FX_PER_SIDE, FX_VOL_DAYS, FX_YIELD_LAG_DAYS)
 
 
 def yield_gap(yields: pd.DataFrame) -> pd.DataFrame:
@@ -21,13 +17,13 @@ def yield_gap(yields: pd.DataFrame) -> pd.DataFrame:
     Some central banks publish late. Lagging every yield means the backtest only
     uses numbers we would really have had on the day.
     """
-    gap = yields[BOOK3_CURRENCIES].sub(yields["USD"], axis=0)
-    return gap.shift(BOOK3_YIELD_LAG_DAYS)
+    gap = yields[FX_CURRENCIES].sub(yields["USD"], axis=0)
+    return gap.shift(FX_YIELD_LAG_DAYS)
 
 
 def momentum(fx: pd.DataFrame) -> pd.DataFrame:
     """Spot return over the last 3 months. Up = the currency beat the dollar."""
-    return fx / fx.shift(BOOK3_MOMENTUM_DAYS) - 1
+    return fx / fx.shift(FX_MOMENTUM_DAYS) - 1
 
 
 def fair_value(fx: pd.DataFrame, gap: pd.DataFrame) -> pd.DataFrame:
@@ -41,11 +37,11 @@ def fair_value(fx: pd.DataFrame, gap: pd.DataFrame) -> pd.DataFrame:
     # Only use days where both numbers exist.
     y = np.log(fx).where(gap.notna())
     x = gap.where(fx.notna())
-    y_roll = y.rolling(BOOK3_FAIR_VALUE_DAYS, min_periods=BOOK3_FAIR_VALUE_MIN_DAYS)
-    x_roll = x.rolling(BOOK3_FAIR_VALUE_DAYS, min_periods=BOOK3_FAIR_VALUE_MIN_DAYS)
+    y_roll = y.rolling(FX_FAIR_VALUE_DAYS, min_periods=FX_FAIR_VALUE_MIN_DAYS)
+    x_roll = x.rolling(FX_FAIR_VALUE_DAYS, min_periods=FX_FAIR_VALUE_MIN_DAYS)
 
     # Textbook one-variable regression: slope b = covariance / variance.
-    mean_xy = (x * y).rolling(BOOK3_FAIR_VALUE_DAYS, min_periods=BOOK3_FAIR_VALUE_MIN_DAYS).mean()
+    mean_xy = (x * y).rolling(FX_FAIR_VALUE_DAYS, min_periods=FX_FAIR_VALUE_MIN_DAYS).mean()
     cov = mean_xy - x_roll.mean() * y_roll.mean()
     var_x, var_y = x_roll.var(ddof=0), y_roll.var(ddof=0)
     b = cov / var_x
@@ -87,7 +83,7 @@ def scorecard(fx: pd.DataFrame, yields: pd.DataFrame) -> dict:
 
 def volatility(fx: pd.DataFrame) -> pd.DataFrame:
     """Annualized volatility of daily returns over the last 60 days (for sizing)."""
-    return fx.pct_change().rolling(BOOK3_VOL_DAYS).std() * np.sqrt(252)
+    return fx.pct_change().rolling(FX_VOL_DAYS).std() * np.sqrt(252)
 
 
 def choose(score: pd.Series, longs: list, shorts: list) -> tuple:
@@ -98,7 +94,7 @@ def choose(score: pd.Series, longs: list, shorts: list) -> tuple:
     is only closed once it ranks among the best picks for the OPPOSITE side.
     """
     ranked = list(score.dropna().sort_values(ascending=False, kind="stable").index)
-    n = BOOK3_PER_SIDE
+    n = FX_PER_SIDE
     if len(ranked) < 2 * n:
         return [], []                               # not enough data: hold nothing
     best, worst = ranked[:n], ranked[-n:]

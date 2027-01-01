@@ -1,4 +1,4 @@
-# 1. Trend following: does it hold up?
+# Trend following: does it hold up?
 
 Questions written 2026-12-24, before running any of these checks. I already knew the main
 result (Sharpe 0.47) and that always holding the same ETFs did better (0.60).

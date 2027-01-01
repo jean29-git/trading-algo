@@ -1,16 +1,8 @@
 """
-Book 2 (volatility risk premium), stage 1: market data.
+Short volatility: download SPY, VIX, VIX3M, T-bills and SPY dividends from Yahoo.
 
-Downloads, from Yahoo Finance (free):
-  SPY     the ACTUAL closing price, NOT dividend-adjusted. Option strikes are
-          set on the real traded price, and that price drops on ex-dividend
-          days, so adjusting it (like Book 1 does) would be wrong here.
-  ^VIX    30-day implied vol of the S&P 500, from SPX options: our vol input
-  ^VIX3M  3-month implied vol: VIX vs VIX3M is the term-structure filter
-  ^IRX    13-week T-bill yield: the interest rate r in Black-Scholes
-  SPY dividends, to get the dividend yield q
-
-Then runs quality checks and saves one table, one row per trading day.
+SPY is the real closing price, not adjusted for dividends, because option strikes are set
+on the real price.
 
 Run from the project folder:   python src/vol_data.py
 """
@@ -27,28 +19,25 @@ TICKERS = {"SPY": "spy", "^VIX": "vix", "^VIX3M": "vix3m", "^IRX": "irx"}
 
 def download() -> pd.DataFrame:
     raw = yf.download(list(TICKERS), start="2000-01-01", auto_adjust=False, progress=False)
-    data = raw["Close"][list(TICKERS)].rename(columns=TICKERS)  # 'Close' = not dividend-adjusted
+    data = raw["Close"][list(TICKERS)].rename(columns=TICKERS)
     data.index = pd.to_datetime(data.index).tz_localize(None)
-    data = data.dropna(subset=["spy"])                           # keep SPY trading days only
-    # During market hours Yahoo adds a row for TODAY with live prices: that is not
-    # a closing price, so keep completed days only.
+    data = data.dropna(subset=["spy"])
+    # During market hours Yahoo adds a row for today, which isn't a closing price.
     data = data[data.index < pd.Timestamp.today().normalize()]
 
-    # Dividends: cash paid per share on each ex-dividend date.
     divs = yf.Ticker("SPY").dividends
     divs.index = pd.to_datetime(divs.index).tz_localize(None).normalize()
     data["dividend"] = divs.reindex(data.index).fillna(0.0)
 
-    # q: dividends paid over the last 12 months / today's price (trailing yield).
+    # q: dividend yield over the last 12 months.
     trailing = data["dividend"].rolling("365D").sum()
     data["q"] = trailing / data["spy"]
-    # r: the T-bill yield is quoted in percent (4.2 = 4.2%).
     data["r"] = data["irx"].ffill() / 100
     return data
 
 
 def quality_report(data: pd.DataFrame) -> None:
-    print("\n=== Volatility book data quality report ===")
+    print("\n=== Short volatility data quality report ===")
     print(f"{'Series':<9} {'First day':<11} {'Missing':>8} {'Min':>8} {'Max':>8}")
     for col in ("spy", "vix", "vix3m", "irx", "q"):
         s = data[col]
@@ -64,7 +53,6 @@ def quality_report(data: pd.DataFrame) -> None:
     print(f"Dividends found: {(data['dividend'] > 0).sum()} payments; "
           f"latest trailing yield {data['q'].iloc[-1]:.2%}")
 
-    # Moves big enough to double-check by hand.
     spy_ret = data["spy"].pct_change()
     flags = [f"  SPY {r:+.1%} on {d.date()}" for d, r in spy_ret[spy_ret.abs() > 0.07].items()]
     vix_chg = data["vix"].pct_change()

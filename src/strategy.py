@@ -1,20 +1,11 @@
 """
-Stage 2a: the trading signal and position sizing.
+Trend following: the signal and the position sizes.
 
-Two rules:
+Trend: hold an ETF if it's up over 12 months, otherwise hold T-bills.
+Size: weights go by 1 / volatility. With equal dollars, stocks and commodities would
+drown out IEF. This gives each ETF about the same risk.
 
-1. TREND (direction): if an asset's price is higher than 12 months ago,
-   hold it. If not, hold cash instead. Markets trend because investors
-   under-react to news and big macro moves (a hiking cycle, a dollar rally,
-   a commodity boom) play out over months, not days.
-
-2. SIZE (risk): give each asset weight in proportion to 1 / its volatility.
-   Without this, the stock and commodity ETFs (daily swings of 1-2%) would
-   drown out the Treasury ETF IEF (~0.4%). Inverse-vol makes each asset
-   contribute roughly the same risk. This is the 'risk parity' idea.
-
-Long-only and no leverage: weights add up to at most 100%, and whatever
-is switched off sits in cash.
+Long only, no leverage.
 """
 
 import numpy as np
@@ -24,10 +15,10 @@ from config import CASH_TICKER, LOOKBACK_DAYS, VOL_DAYS
 
 
 def trend_signal(prices: pd.DataFrame) -> pd.DataFrame:
-    """1 if the asset is up over the lookback window, else 0."""
+    """1 if the ETF is up over 12 months, else 0. Blank until there are 12 months of history."""
     past_return = prices / prices.shift(LOOKBACK_DAYS) - 1
     signal = (past_return > 0).astype(float)
-    return signal.where(past_return.notna())  # no signal until we have 12m of history
+    return signal.where(past_return.notna())
 
 
 def volatility(prices: pd.DataFrame) -> pd.DataFrame:
@@ -37,21 +28,18 @@ def volatility(prices: pd.DataFrame) -> pd.DataFrame:
 
 
 def inverse_vol_weights(prices: pd.DataFrame) -> pd.DataFrame:
-    """Risk-parity weights across ALL assets, summing to 100%."""
+    """Every ETF, sized by 1 / volatility, adding up to 100%."""
     inv = 1 / volatility(prices)
     return inv.div(inv.sum(axis=1), axis=0)
 
 
 def target_weights(prices: pd.DataFrame) -> pd.DataFrame:
-    """The strategy: risk-parity weights, but only for assets in an uptrend.
+    """The same weights, but only for ETFs in an uptrend.
 
-    Note we do NOT re-scale the remaining weights back up to 100%. If half
-    the assets are in downtrends, the portfolio is ~half in cash. That is
-    the defensive feature: in 2008 or 2022, most things fall and the
-    strategy steps aside.
+    The others are not scaled back up to 100%. Their share goes to T-bills, so if most
+    markets are falling the portfolio is mostly in T-bills.
     """
     risky = inverse_vol_weights(prices) * trend_signal(prices)
-    # Whatever is not invested goes into T-bills (BIL) instead of 0% cash.
     weights = risky.copy()
     weights[CASH_TICKER] = 1 - risky.sum(axis=1, min_count=1)
     return weights

@@ -1,22 +1,8 @@
 """
-Book 2 (volatility risk premium): the straddle hedging simulator.
+Short volatility: the straddle and its daily hedge.
 
-One short straddle, from the day we sell it to expiry:
-
-  day 0      sell 1 call + 1 put (same strike), receive the premium;
-             buy SPY shares equal to the straddle's delta, so the
-             combined position has no view on direction
-  each day   SPY moves; the shares make or lose money; dividends are
-             paid on the shares; cash earns (or pays) interest;
-             then re-hedge: trade shares to the new delta
-  expiry     sell the remaining shares and pay what the straddle is
-             worth: |SPY - strike|
-
-All amounts are per share of underlying (one straddle on 1 share).
-A real SPY contract covers 100 shares, so multiply by 100.
-
-Works on many price paths at once (one row per path), which is what
-the Monte Carlo check needs.
+Everything is per share of SPY. A real contract covers 100 shares.
+short_straddle_pnl() takes many price paths at once (one row each), for the Monte Carlo check.
 """
 
 import numpy as np
@@ -39,18 +25,18 @@ def monthly_expiries(trading_days: pd.DatetimeIndex, until) -> list:
 
 
 def american_straddle(S, K, T, r, q, sigma, steps=300):
-    """What a real (American) SPY straddle trades at: priced with the binomial tree."""
+    """Call + put, same strike, priced as American options."""
     return (binomial_tree(S, K, T, r, q, sigma, "call", True, steps)
             + binomial_tree(S, K, T, r, q, sigma, "put", True, steps))
 
 
 def straddle_price(S, K, T, r, q, sigma):
-    """Call + put, same strike: what we receive when we sell."""
+    """Call + put, same strike, with Black-Scholes."""
     return black_scholes(S, K, T, r, q, sigma, "call") + black_scholes(S, K, T, r, q, sigma, "put")
 
 
 def straddle_delta(S, K, T, r, q, sigma):
-    """Call delta + put delta: how many shares we hold to be direction-neutral."""
+    """How many shares we hold to be delta-neutral."""
     return greeks(S, K, T, r, q, sigma, "call")["delta"] + greeks(S, K, T, r, q, sigma, "put")["delta"]
 
 
@@ -61,12 +47,9 @@ def short_straddle_pnl(paths, K, T, sell_vol, r=0.0, q=0.0, hedge_vol=None, hedg
     T:         years to expiry at entry; one step = T / n_steps.
     sell_vol:  the implied vol the straddle is sold at.
     hedge_vol: the vol used to compute deltas. Default: the implied vol we sold at
-               (all a real trader knows). Setting it to the TRUE vol is a
-               textbook diagnostic: with continuous hedging the P&L would be
-               exactly V(sold vol) - V(true vol). With once-a-day hedging some
-               noise remains, std ≈ sqrt(pi/4) · vol · vega / sqrt(number of hedges)
-               (Derman & Kamal).
-    Returns each P&L component per path, so we can see where money comes from.
+               With the true vol and continuous hedging, the P&L would be exactly
+               V(sold vol) - V(true vol). Hedging once a day leaves noise of about
+               sqrt(pi/4) · vol · vega / sqrt(number of hedges) (Derman & Kamal).
     """
     paths = np.atleast_2d(np.asarray(paths, dtype=float))
     n_steps = paths.shape[1] - 1
@@ -101,11 +84,7 @@ def short_straddle_pnl(paths, K, T, sell_vol, r=0.0, q=0.0, hedge_vol=None, hedg
 
 
 def gbm_paths(S0, vol, T, n_steps, n_paths, drift=0.0, seed=0):
-    """Simulated SPY prices: geometric Brownian motion (the Black-Scholes world).
-
-    Each step: S_next = S · exp((drift - vol²/2)·dt + vol·sqrt(dt)·Z), Z ~ Normal(0, 1).
-    Realized volatility is `vol` by construction, which is the point: we choose it.
-    """
+    """Simulated SPY prices (geometric Brownian motion) with a realized vol we choose."""
     rng = np.random.default_rng(seed)
     dt = T / n_steps
     z = rng.standard_normal((n_paths, n_steps))

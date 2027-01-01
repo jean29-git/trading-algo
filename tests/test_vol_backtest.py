@@ -1,9 +1,7 @@
 """
-Hand-checkable tests for the volatility book backtest.
-
-Made-up markets where we can work out the answer on paper:
-  - SPY never moves: we should keep exactly the premium, minus costs
-  - a stress day mid-month: the VIX filter must buy everything back
+Tests for the short volatility backtest, on made-up markets:
+  - SPY never moves: we keep exactly the premium, minus costs
+  - a stress day mid-month: the VIX rule buys everything back
   - stress on an entry day: no new straddle that month
 
 Run from the project folder:   python tests/test_vol_backtest.py

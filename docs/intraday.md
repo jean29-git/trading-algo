@@ -1,4 +1,4 @@
-# 2a. Intraday mean reversion
+# Intraday mean reversion
 
 Rules set 2026-11-22, before the backtest. Dropped the same day.
 
@@ -33,6 +33,8 @@ Oct 2016 to Nov 2026, 12,505 trades.
 | Return / yr | -2.3% | -13.7% | -23.8% |
 | Sharpe | -0.45 | -2.82 | -4.89 |
 | Max drawdown | -27% | -78% | -94% |
+
+![Intraday mean reversion](../results/intraday.png)
 
 - The average trade lost 0.7bp before costs. 56% hit the stop and 31% the target, about what
   you'd get from random prices.

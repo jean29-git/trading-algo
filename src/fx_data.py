@@ -1,16 +1,7 @@
 """
-Book 3 (FX scorecard), stage 1: market data from official sources.
+FX: download prices, 2-year yields and overnight rates from official sources, and check them.
 
-Downloads three things, all free:
-  1. FX prices: the European Central Bank's daily reference rates
-  2. 2-year government yields: one official source per country
-  3. Overnight interest rates: central bank policy rates (Bank for International
-     Settlements), except the euro, where we use the actual overnight rate (ECB)
-
-Then it runs quality checks. It computes NO signal and NO return: this stage
-only answers "can we trust the numbers?"
-
-Run from the project folder:   python src/book3_data.py
+Run from the project folder:   python src/fx_data.py
 """
 
 import io
@@ -21,12 +12,12 @@ from pathlib import Path
 import pandas as pd
 import requests
 
-from config import BOOK3_CURRENCIES, BOOK3_MAX_STALE_DAYS, BOOK3_START_DATE
+from config import FX_CURRENCIES, FX_MAX_STALE_DAYS, FX_START_DATE
 
 ROOT = Path(__file__).resolve().parent.parent
-FX_FILE = ROOT / "data" / "book3_fx.csv"
-YIELDS_FILE = ROOT / "data" / "book3_yields.csv"
-POLICY_FILE = ROOT / "data" / "book3_policy_rates.csv"
+FX_FILE = ROOT / "data" / "fx_spot.csv"
+YIELDS_FILE = ROOT / "data" / "fx_yields.csv"
+POLICY_FILE = ROOT / "data" / "fx_policy_rates.csv"
 RBA_DIR = ROOT / "data" / "rba"   # Australian files, saved by hand (see australia_yield)
 
 FIRST_DAY = "2004-01-01"   # earlier than the backtest: the signals need history to warm up
@@ -34,8 +25,7 @@ BOE = "https://www.bankofengland.co.uk/-/media/boe/files/statistics/yield-curves
 
 
 def fetch(url: str) -> bytes:
-    """Download one file. Slow website: try 3 times. Then stop loudly: a silent gap is
-    worse than a crash."""
+    """Download one file. Try 3 times, then stop: a silent gap is worse than a crash."""
     for attempt in range(3):
         try:
             reply = requests.get(url, timeout=45, headers={"User-Agent": "student-research-script/1.0"})
@@ -59,7 +49,7 @@ def dollars_per_unit(per_euro: pd.DataFrame) -> pd.DataFrame:
     out["EUR"] = per_euro["USD"]
     for ccy in ("GBP", "JPY", "AUD", "CAD"):
         out[ccy] = per_euro["USD"] / per_euro[ccy]
-    return out[BOOK3_CURRENCIES]
+    return out[FX_CURRENCIES]
 
 
 def download_fx() -> pd.DataFrame:
@@ -154,7 +144,7 @@ def canada_yield() -> pd.Series:
 def download_yields() -> pd.DataFrame:
     sources = {"USD": us_yield, "EUR": euro_yield, "GBP": uk_yield,
                "JPY": japan_yield, "AUD": australia_yield, "CAD": canada_yield}
-    with ThreadPoolExecutor() as pool:           # six different websites, all at the same time
+    with ThreadPoolExecutor() as pool:           # six websites at the same time
         jobs = {ccy: pool.submit(source) for ccy, source in sources.items()}
     columns = {}
     for ccy, job in jobs.items():
@@ -201,7 +191,7 @@ def align_yields(yields: pd.DataFrame, fx_days: pd.DatetimeIndex) -> pd.DataFram
     """Yields on the FX calendar. A missing yield keeps its last value for 5 business
     days at most; after that it stays blank and the currency can't be traded."""
     workdays = pd.bdate_range(min(yields.index[0], fx_days[0]), max(yields.index[-1], fx_days[-1]))
-    filled = yields.reindex(workdays).ffill(limit=BOOK3_MAX_STALE_DAYS)
+    filled = yields.reindex(workdays).ffill(limit=FX_MAX_STALE_DAYS)
     return filled.reindex(fx_days)
 
 
@@ -212,7 +202,7 @@ def align_policy(policy: pd.DataFrame, fx_days: pd.DatetimeIndex) -> pd.DataFram
 
 
 def load():
-    """What the other Book 3 files use: FX, yields and policy rates on one calendar."""
+    """FX, yields and policy rates on one calendar."""
     fx, yields, policy = (pd.read_csv(f, index_col=0, parse_dates=True)
                           for f in (FX_FILE, YIELDS_FILE, POLICY_FILE))
     aligned = align_yields(yields, fx.index)
@@ -227,9 +217,9 @@ def check_complete(fx, yields, aligned, policy) -> None:
             last = table[ccy].last_valid_index()
             if last is None or (fx.index[-1] - last).days > 14:
                 raise SystemExit(f"{ccy} {label} is out of date (last: {last}). Fix the data first.")
-    if align_policy(policy, fx.index).loc[BOOK3_START_DATE:].isna().any().any():
+    if align_policy(policy, fx.index).loc[FX_START_DATE:].isna().any().any():
         raise SystemExit("An overnight rate is blank after the backtest start. Fix the data first.")
-    blank = aligned.loc[BOOK3_START_DATE:].isna()
+    blank = aligned.loc[FX_START_DATE:].isna()
     known = (blank.index >= "2013-05-20") & (blank.index <= "2013-09-10")
     blank.loc[known, "AUD"] = False              # the one long gap we know about and accept
     if (blank.sum() > 5).any():
@@ -239,7 +229,7 @@ def check_complete(fx, yields, aligned, policy) -> None:
 # --- Quality report ---------------------------------------------------------
 
 def quality_report(fx, raw_yields, raw_policy) -> None:
-    print("\n=== Book 3 data quality report ===")
+    print("\n=== FX data quality report ===")
     print(f"FX: {len(fx):,} days, {fx.index[0].date()} to {fx.index[-1].date()}")
     print(f"\n{'FX':<5}{'Latest':>10}{'Worst day':>11}{'Best day':>10}{'Longest frozen':>16}")
     moves = fx.pct_change()
@@ -252,7 +242,7 @@ def quality_report(fx, raw_yields, raw_policy) -> None:
     print(f"\n{'2-year':<8}{'First':<12}{'Last':<12}{'Min':>7}{'Max':>7}{'Max 1d move':>13}{'Blank days*':>13}")
     for c in raw_yields:
         s = raw_yields[c].dropna()
-        blank = aligned.loc[BOOK3_START_DATE:, c].isna()
+        blank = aligned.loc[FX_START_DATE:, c].isna()
         print(f"{c:<8}{str(s.index[0].date()):<12}{str(s.index[-1].date()):<12}{s.min():>7.2f}"
               f"{s.max():>7.2f}{s.diff().abs().max():>13.2f}{blank.sum():>13}")
         if blank.any():
@@ -274,7 +264,7 @@ def quality_report(fx, raw_yields, raw_policy) -> None:
 
 def main() -> None:
     print("Downloading (about a minute)...")
-    with ThreadPoolExecutor() as pool:           # the three data sets, at the same time
+    with ThreadPoolExecutor() as pool:
         jobs = [pool.submit(f) for f in (download_fx, download_yields, download_policy_rates)]
         fx, yields, policy = [job.result() for job in jobs]
     FX_FILE.parent.mkdir(exist_ok=True)
