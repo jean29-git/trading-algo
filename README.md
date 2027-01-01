@@ -52,8 +52,8 @@ on Fridays, 5bp costs, no leverage. SPY, EFA, EEM, TLT, IEF, GLD, DBC, UUP.
 ![Trend following](results/trend_following.png)
 
 It has a lower return and a lower Sharpe than 60/40. It loses less in a crash, but it costs you return.
-It made 3.1% from September 2008 to March 2009 (60/40 lost 27.7%) and 1.4% from January to October
-2022 (60/40 lost 20.6%).
+It made 3.1% from September 2008 to the low on March 9, 2009 (60/40 lost 27.7%) and 1.4% from January
+2022 to the low on October 12 (60/40 lost 20.6%).
 
 I can't show that the timing has skill. Holding the same ETFs at a constant 65%, with no timing, gives
 about the same return and a better Sharpe (0.60). [Eleven checks](docs/trend_following.md)

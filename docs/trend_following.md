@@ -62,8 +62,10 @@ It made money when almost everything fell for months:
 
 | | Trend | Same ETFs at 65%, no timing | 60/40 |
 |---|---|---|---|
-| Sep 2008 to Mar 2009 | +3.1% | -4.5% | -27.7% |
-| Jan to Oct 2022 | +1.4% | -6.2% | -20.6% |
+| Sep 1, 2008 to Mar 9, 2009 | +3.1% | -4.5% | -27.7% |
+| Jan 3 to Oct 12, 2022 | +1.4% | -6.2% | -20.6% |
+
+Both periods end at the stock market's low. Run to the end of the month, trend made 2.8% and 1.1%.
 
 Its worst loss is also smaller than in 99% of the wrong-date runs. The price is the quiet years
 and the sharp rebounds, like 2009 (-1.9%) and 2016 (-1.5%).
