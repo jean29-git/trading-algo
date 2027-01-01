@@ -1,6 +1,6 @@
-# 4. Long/short US stocks
+# Long/short US stocks
 
-Rules set 2026-12-22, before looking at any returns. Not run yet.
+Rules set 2026-12-22, before looking at any returns. Run once the same day, then dropped.
 
 **Idea:** buy large US stocks that are cheap, rising or very profitable, and short the opposite.
 The return should come from the gap between the two, not from the market.
@@ -58,13 +58,32 @@ The data doesn't show turnover, so those numbers are my estimates.
 - **Luck.** The margin of error on the Sharpe is about 0.22, and this is my fourth attempt. With
   no real edge, there's still about a 5% chance that one of the four reaches 0.5.
 - **Interest.** Results are above cash and assume the account earns the T-bill rate. If the
-  broker pays nothing, live returns will be lower.
+  broker pays nothing, the real return is lower.
 - **Uneven sides.** The 30% cutoffs use all NYSE stocks. In October 2026, value was long 118
   companies and short 427.
 - **Monthly reset.** Its cost isn't charged separately (about 0.05% a year).
 
-## If it passes
+## Result: fail
 
-Paper trade the same three parts with real stocks: the 500 largest that are easy to borrow, about
-25 per side for each score, equal-weighted. I'd write the detailed rules before the first order,
-stop new trades after a 10% drawdown, and paper trade for at least a month.
+April 2006 to October 2026.
+
+| | Official | Stress | Before costs |
+|---|---|---|---|
+| Return / yr | -0.3% | -0.9% | +0.4% |
+| Vol | 3.1% | 3.1% | 3.1% |
+| Sharpe | -0.08 | -0.29 | 0.13 |
+| Max drawdown | -18.5% | -25.5% | -11.6% |
+
+![US stocks](../results/us_stocks.png)
+
+It failed all three tests: Sharpe -0.08, -17.7% in total under stress, and -1.9% then -4.0% in
+the two halves.
+
+- The edge was smaller than the costs: 0.4% a year before, and costs are about 0.65%.
+- Profitability was the only score that made money alone (Sharpe 0.26). Value (-0.14) and
+  momentum (-0.11) didn't.
+- Best years were 2008 and 2022 (+8.5% each). Both reversed the next year: -9.7% and -8.4%.
+- Worst month was April 2009 (-4.5%), during the momentum crash.
+- Since 1963 the Sharpe is 0.27, so it misses the minimum there too.
+
+I'm not keeping profitability on its own. Picking it after seeing the result would prove nothing.
